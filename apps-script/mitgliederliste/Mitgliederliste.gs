@@ -4418,7 +4418,8 @@ function mdPerson(d) {
   return { vorname: vor, nachname: nach, key: dienstMitgliedKey(nach, vor, geb) };
 }
 
-// Link per Mail an die hinterlegte Adresse. Die Antwort verraet nicht, ob es geklappt hat.
+// Link per Mail an die hinterlegte Adresse. Passt etwas nicht, sagt die Antwort das sofort –
+// aber nicht, welche Angabe falsch ist (sonst liessen sich E-Mail-Adressen durchprobieren).
 function mdAnfrage(d) {
   var p = mdPerson(d);
   var email = mdText(d && d.email, 200);
@@ -4435,9 +4436,10 @@ function mdAnfrage(d) {
         'über diesen Link kannst Du Deine Mitgliedsdaten ansehen und ändern:\n\n' +
         MD_SEITE + '?t=' + token + '\n\n' +
         'Der Link gilt ' + MD_GUELTIG_MIN + ' Minuten und lässt sich nur einmal öffnen. Wenn Du ihn nicht angefordert hast, kannst Du diese Mail einfach ignorieren – ohne den Link ändert sich nichts.');
+      return { ok: true };
     }
   }
-  return { ok: true };
+  return { error: 'Die Angaben passen nicht zu unseren Daten. Bitte prüfe Schreibweise, Geburtsdatum und E-Mail-Adresse. Wenn Du eine neue E-Mail-Adresse hast, nutze „Ich komme nicht mehr an meine E-Mail-Adresse“.' };
 }
 
 // Ersatzweg ohne E-Mail: Mobilnummer + letzte 4 Stellen der IBAN

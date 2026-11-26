@@ -299,7 +299,7 @@ $('anfrage').addEventListener('submit', async ev => {
   const r = await rufe({ action: 'mdAnfrage', ...basis, email }, $('aSenden'));
   if (r) {
     $('anfrage').hidden = true;
-    meldung(true, 'Wenn Deine Angaben mit unseren Daten übereinstimmen, haben wir Dir gerade einen Link an ' + email + ' geschickt. Er gilt 60 Minuten und lässt sich nur einmal öffnen. Schau bitte auch im Spam-Ordner nach.');
+    meldung(true, 'Wir haben Dir gerade einen Link an ' + email + ' geschickt. Er gilt 60 Minuten und lässt sich nur einmal öffnen. Schau bitte auch im Spam-Ordner nach.');
   }
 });
 
