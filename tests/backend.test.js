@@ -663,6 +663,23 @@ n0=mc.mails.length; post(mc,{action:'mdAnfrage',vorname:'Kim',nachname:'Müller'
 const T3=tk(mc.mails[n0].body); m=post(mc,{action:'mdLaden',t:T3});
 ok(m.ok&&!m.istHaupt&&!m.bank&&m.familie.length===0&&m.hauptName==='Eva Schmidt'&&!m.darfHinzufuegen,'Angehoerige sehen nur eigene Daten');
 ok(!!post(mc,{action:'mdSpeichern',t:T3,iban:IB1,sepaOk:true}).error&&!!post(mc,{action:'mdSpeichern',t:T3,neu:[{vorname:'X',nachname:'Y',geburtsdatum:'2020-01-01'}],zustimmung:true}).error&&M[1][col('IBAN')]===IB2&&M.length===5,'Angehoerige: keine Bankdaten, keine neuen Mitglieder');
+// Geburtsdatum korrigieren
+ok(/Geburtsdatum/.test(post(mc,{action:'mdSpeichern',t:T1,ich:{geburtsdatum:'2999-01-01'}}).error)&&/Geburtsdatum/.test(post(mc,{action:'mdSpeichern',t:T1,ich:{geburtsdatum:'1990-02-31'}}).error)&&/Geburtsdatum/.test(post(mc,{action:'mdSpeichern',t:T1,ich:{geburtsdatum:''}}).error)&&M[1][4]==='03.05.1990','Geburtsdatum: Unsinn abgelehnt');
+ok(/bereits/.test(post(mc,{action:'mdSpeichern',t:T1,familie:[{id:K2('Schmidt','Ben','08.07.2019'),vorname:'Kim',nachname:'Müller',geburtsdatum:'2015-01-01'}]}).error)&&M[4][1]==='Ben','Aenderung auf vorhandenes Mitglied abgelehnt');
+n0=mc.mails.length;
+m=post(mc,{action:'mdSpeichern',t:T1,ich:{geburtsdatum:'1990-05-04'},familie:[{id:K2('Schmidt','Ben','08.07.2019'),geburtsdatum:'2019-07-09'}]});
+ok(m.ok&&M[1][4]==='04.05.1990'&&M[4][4]==='09.07.2019'&&ms.Dienste.rows[1][4]===K2('Schmidt','Eva','04.05.1990')&&/03\.05\.1990 → 04\.05\.1990/.test(mc.mails[n0+1].body),'Geburtsdatum korrigiert (eigenes und Familie), Dienste nachgezogen');
+m=post(mc,{action:'mdLaden',t:T1}); ok(m.ok&&m.ich.geburtsdatum==='04.05.1990'&&m.familie.length===2,'Link gilt nach Geburtsdatums-Aenderung weiter');
+post(mc,{action:'mdSpeichern',t:T1,ich:{geburtsdatum:'03.05.1990'}});
+// Familienmitglied herausnehmen
+ok(!!post(mc,{action:'mdSpeichern',t:T3,familie:[{id:KIM,entfernen:true}]}).error&&!!post(mc,{action:'mdSpeichern',t:T1,familie:[{id:K2('Kern','Karl','04.06.1985'),entfernen:true}]}).error&&M[2][col('Zahlungspflichtiges Mitglied')]==='ZZ-2026-0001','Herausnehmen: nur das Hauptmitglied, nur eigene Familie');
+n0=mc.mails.length;
+m=post(mc,{action:'mdSpeichern',t:T1,familie:[{id:KIM,entfernen:true}]});
+ok(m.ok&&M[2][col('Zahlungspflichtiges Mitglied')]===''&&/^ZZ-\d{4}-0003$/.test(M[2][5])&&/herausgenommen/.test(M[2][col('Bemerkungen')])&&m.daten.familie.length===1&&m.daten.familie[0].vorname==='Ben','Familienmitglied herausgenommen: eigener Eintrag mit Mandatsreferenz');
+const rm=mc.mails.slice(n0);
+ok(rm.some(x=>x.to==='kim@example.org'&&/eigenständig/.test(x.subject))&&rm.some(x=>x.to==='vorstand@example.org'&&/Kim Müller/.test(x.body)&&/Beitragskategorie/.test(x.body)),'Herausnehmen: Mail an das Mitglied und Hinweis an den Vorstand');
+n0=mc.mails.length; post(mc,{action:'mdAnfrage',vorname:'Kim',nachname:'Müller',geburtsdatum:'2015-01-01',email:'kim@example.org'});
+m=post(mc,{action:'mdLaden',t:tk(mc.mails[n0].body)}); ok(m.ok&&m.istHaupt&&!!m.bank&&m.familie.length===0,'herausgenommenes Mitglied verwaltet sich danach selbst');
 // Ersatzweg: Mobilnummer + IBAN-Endziffern
 const ES={vorname:'Eva',nachname:'Schmidt',geburtsdatum:'03.05.1990'};
 m=post(mc,{action:'mdDirekt',...ES,mobil:'+49 160 1234567',iban4:'2051'});

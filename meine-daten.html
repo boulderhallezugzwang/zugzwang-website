@@ -176,7 +176,7 @@
         <div class="feld"><label for="dVorname">Vorname</label><input type="text" id="dVorname" maxlength="100"></div>
         <div class="feld"><label for="dNachname">Nachname</label><input type="text" id="dNachname" maxlength="100"></div>
       </div>
-      <div class="feld"><label for="dGeburt">Geburtsdatum</label><input type="text" id="dGeburt" readonly></div>
+      <div class="feld"><label for="dGeburt">Geburtsdatum</label><input type="date" id="dGeburt"></div>
       <div class="feld"><label for="dStrasse">Straße und Hausnummer</label><input type="text" id="dStrasse" autocomplete="street-address" maxlength="100"></div>
       <div class="reihe plzort">
         <div class="feld"><label for="dPlz">PLZ</label><input type="text" id="dPlz" inputmode="numeric" autocomplete="postal-code" maxlength="5"></div>
@@ -186,7 +186,7 @@
         <div class="feld"><label for="dTelefon">Mobilnummer</label><input type="tel" id="dTelefon" autocomplete="tel" maxlength="30"></div>
         <div class="feld"><label for="dEmail">E-Mail</label><input type="email" id="dEmail" autocomplete="email" maxlength="200"></div>
       </div>
-      <p class="hinweis">Eine neue E-Mail-Adresse gilt erst, wenn Du sie über den Link bestätigt hast, den wir an die neue Adresse schicken. Das Geburtsdatum kann nur der Vorstand korrigieren.</p>
+      <p class="hinweis">Eine neue E-Mail-Adresse gilt erst, wenn Du sie über den Link bestätigt hast, den wir an die neue Adresse schicken.</p>
       <p class="hinweis" id="dAngehoerig" hidden></p>
     </div>
 
@@ -305,10 +305,13 @@ function feld(typ, id, label, wert, extra) {
 }
 function reihe(...kinder) { const r = document.createElement('div'); r.className = 'reihe'; r.append(...kinder); return r; }
 
+// "03.05.1990" -> "1990-05-03" fuer das Datumsfeld
+function isoDatum(de) { const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(de || ''); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; }
+
 function fuelle(d) {
   stand = d;
   const i = d.ich;
-  $('dVorname').value = i.vorname; $('dNachname').value = i.nachname; $('dGeburt').value = i.geburtsdatum;
+  $('dVorname').value = i.vorname; $('dNachname').value = i.nachname; $('dGeburt').value = isoDatum(i.geburtsdatum);
   $('dStrasse').value = i.strasse; $('dPlz').value = i.plz; $('dOrt').value = i.ort;
   $('dTelefon').value = i.telefon; $('dEmail').value = i.email;
   zeige('dAngehoerig', d.istHaupt ? '' : 'Du bist als Familienmitglied von ' + d.hauptName + ' eingetragen. Bankverbindung und weitere Familienmitglieder kann nur ' + d.hauptName + ' ändern.');
@@ -327,9 +330,19 @@ function fuelle(d) {
     const kopf = document.createElement('div'); kopf.className = 'person-kopf';
     const geb = document.createElement('span'); geb.textContent = 'geb. ' + f.geburtsdatum;
     kopf.append(f.vorname + ' ' + f.nachname, geb);
-    p.append(kopf,
+    const felder = document.createElement('div');
+    felder.append(
       reihe(feld('text', 'fV' + n, 'Vorname', f.vorname), feld('text', 'fN' + n, 'Nachname', f.nachname)),
+      feld('date', 'fG' + n, 'Geburtsdatum', isoDatum(f.geburtsdatum), { maxLength: undefined }),
       reihe(feld('tel', 'fT' + n, 'Mobilnummer', f.telefon, { maxLength: 30 }), feld('email', 'fE' + n, 'E-Mail', f.email, { maxLength: 200 })));
+    const raus = document.createElement('label'); raus.className = 'check';
+    const hak = document.createElement('input'); hak.type = 'checkbox'; hak.id = 'fR' + n;
+    const txt = document.createElement('span'); txt.textContent = 'Aus der Familie herausnehmen (z. B. nach Ende der Ausbildung)';
+    raus.append(hak, txt);
+    const hin = document.createElement('p'); hin.className = 'hinweis'; hin.hidden = true;
+    hin.textContent = f.vorname + ' bleibt Mitglied, aber mit eigener Mitgliedschaft und eigenem Beitrag. Der Vorstand meldet sich dazu. Soll die Mitgliedschaft enden, nutze bitte die Kündigung auf der Vereinsseite.';
+    hak.addEventListener('change', () => { felder.hidden = hak.checked; hin.hidden = !hak.checked; });
+    p.append(kopf, felder, raus, hin);
     liste.append(p);
   });
   $('neuListe').textContent = '';
@@ -361,6 +374,8 @@ $('daten').addEventListener('submit', async ev => {
   const body = { action: 'mdSpeichern', t: token,
     ich: { vorname: $('dVorname').value, nachname: $('dNachname').value, strasse: $('dStrasse').value,
            plz: $('dPlz').value, ort: $('dOrt').value, telefon: $('dTelefon').value, email: $('dEmail').value } };
+  if (!$('dGeburt').value) { meldung(false, 'Bitte gib Dein Geburtsdatum an.'); return; }
+  body.ich.geburtsdatum = $('dGeburt').value;
   if (stand.bank) {
     body.kontoinhaber = $('bInhaber').value;
     const iban = $('bIban').value.replace(/\s+/g, '');
@@ -371,9 +386,11 @@ $('daten').addEventListener('submit', async ev => {
   }
   if (stand.istHaupt) {
     body.familie = [...document.querySelectorAll('#famListe .person')].map(p => {
-      const [v, n, t, e] = p.querySelectorAll('input');
-      return { id: p.dataset.id, vorname: v.value, nachname: n.value, telefon: t.value, email: e.value };
+      const [v, n, g, t, e, r] = p.querySelectorAll('input');
+      if (r.checked) return { id: p.dataset.id, entfernen: true };
+      return { id: p.dataset.id, vorname: v.value, nachname: n.value, geburtsdatum: g.value, telefon: t.value, email: e.value };
     });
+    if (body.familie.some(x => !x.entfernen && !x.geburtsdatum)) { meldung(false, 'Bitte gib bei jedem Familienmitglied das Geburtsdatum an.'); return; }
     const neue = [...document.querySelectorAll('.person.neu')].map(p => {
       const [v, n, g] = p.querySelectorAll('input');
       return { vorname: v.value.trim(), nachname: n.value.trim(), geburtsdatum: g.value };

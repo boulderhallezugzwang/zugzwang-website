@@ -4525,6 +4525,14 @@ function mdSammle(k, i, eingabe, nurEigene, aend) {
     if (F.muster && !F.muster.test(neu)) return F.name + ': Eingabe ungültig.';
     aend.push({ i: i, spalte: F.spalte, feld: F.name, alt: alt, neu: neu });
   }
+  if (eingabe.geburtsdatum !== undefined) {
+    var gAlt = mdWert(k, i, 'Geburtsdatum');
+    var gNeu = dienstDatumDE(eingabe.geburtsdatum);
+    var gd = gNeu ? dienstDatumObj(gNeu) : null;
+    // dienstDatumDE(gd) !== gNeu faengt Unsinn wie 31.02. ab
+    if (!gd || dienstDatumDE(gd) !== gNeu || gd.getTime() > Date.now() || gd.getFullYear() < 1900) return 'Geburtsdatum: Eingabe ungültig.';
+    if (gNeu !== gAlt) aend.push({ i: i, spalte: 'Geburtsdatum', feld: 'Geburtsdatum', alt: gAlt, neu: gNeu });
+  }
   return '';
 }
 
@@ -4565,12 +4573,14 @@ function mdSpeichernGesperrt(d, tok) {
 
   // Angehoerige (nur das Hauptmitglied)
   var fam = Array.isArray(d.familie) ? d.familie : [];
+  var raus = [];   // Angehoerige, die aus der Familie herausgenommen werden
   if (fam.length && !istHaupt) return { error: 'Familiendaten kann nur das Hauptmitglied ändern.' };
   if (fam.length > 30) return { error: 'Ungültige Anfrage' };
   for (var a = 0; a < fam.length; a++) {
     var e = fam[a] || {};
     var j = mdIndex(k, String(e.id || ''));
     if (j < 0 || familie.indexOf(j) < 0) return { error: 'Familienmitglied nicht gefunden. Bitte lade die Seite neu.' };
+    if (e.entfernen === true) { if (raus.indexOf(j) < 0) raus.push(j); continue; }
     fehler = mdSammle(k, j, e, false, aend);
     if (fehler) return { error: mdName(k, j) + ' – ' + fehler };
     if (e.email !== undefined) {
@@ -4601,7 +4611,23 @@ function mdSpeichernGesperrt(d, tok) {
     }
     if (inhaber !== k.liste[i].kontoinhaber) aend.push({ i: i, spalte: 'Kontoinhaber', feld: 'Kontoinhaber', alt: k.liste[i].kontoinhaber, neu: inhaber });
   }
-  aend = aend.filter(function(x) { return k.colIdx[x.spalte] !== undefined && x.alt !== x.neu; });
+  aend = aend.filter(function(x) { return k.colIdx[x.spalte] !== undefined && x.alt !== x.neu && raus.indexOf(x.i) < 0; });
+
+  // Aendern sich Name oder Geburtsdatum, darf der neue Schluessel nicht schon vergeben sein
+  var keyNeu = {};
+  aend.forEach(function(x) {
+    if (x.spalte !== 'Vorname' && x.spalte !== 'Nachname' && x.spalte !== 'Geburtsdatum') return;
+    var t = keyNeu[x.i] || (keyNeu[x.i] = { vorname: k.liste[x.i].vorname, nachname: k.liste[x.i].nachname, geb: mdWert(k, x.i, 'Geburtsdatum') });
+    if (x.spalte === 'Vorname') t.vorname = x.neu; else if (x.spalte === 'Nachname') t.nachname = x.neu; else t.geb = x.neu;
+  });
+  var belegt = {};
+  for (var b = 0; b < k.liste.length; b++) if (!keyNeu[b]) belegt[k.liste[b].key] = true;
+  for (var kn in keyNeu) {
+    var ky = dienstMitgliedKey(keyNeu[kn].nachname, keyNeu[kn].vorname, keyNeu[kn].geb);
+    if (belegt[ky]) return { error: keyNeu[kn].vorname + ' ' + keyNeu[kn].nachname + ' mit diesem Geburtsdatum steht bereits in der Mitgliederliste.' };
+    belegt[ky] = true;
+    keyNeu[kn].key = ky;
+  }
 
   // Neue Familienmitglieder (nur das Hauptmitglied)
   var neu = Array.isArray(d.neu) ? d.neu : [];
@@ -4632,7 +4658,7 @@ function mdSpeichernGesperrt(d, tok) {
     if (dienstNorm(em) !== dienstNorm(mdWert(k, i, 'E-Mail'))) emailOffen = em;
   }
 
-  if (!aend.length && !neue.length && !emailOffen) return { ok: true, geaendert: 0, daten: mdAnsicht(k, i) };
+  if (!aend.length && !neue.length && !emailOffen && !raus.length) return { ok: true, geaendert: 0, daten: mdAnsicht(k, i) };
 
   // ── ab hier wird geschrieben ──
   var S = sheetSafe;
@@ -4640,14 +4666,14 @@ function mdSpeichernGesperrt(d, tok) {
   var wer = mdName(k, i);
   var namenAlt = {};
   aend.forEach(function(x) {
-    if (x.spalte === 'Vorname' || x.spalte === 'Nachname') {
+    if (keyNeu[x.i]) {
       namenAlt[x.i] = namenAlt[x.i] || { vorname: k.liste[x.i].vorname, nachname: k.liste[x.i].nachname, key: k.liste[x.i].key };
     }
     k.sheet.getRange(k.liste[x.i].row, k.colIdx[x.spalte] + 1).setValue(S(x.neu));
     x.wer = mdName(k, x.i);
   });
 
-  // Namensaenderung: Schluessel in Diensten, Verweise der Familie und offene Links nachziehen
+  // Aenderung von Name oder Geburtsdatum: Schluessel in Diensten, Verweise der Familie und offene Links nachziehen
   Object.keys(namenAlt).forEach(function(idx) {
     var m = k.liste[idx], alt = namenAlt[idx];
     aend.forEach(function(x) {
@@ -4655,7 +4681,7 @@ function mdSpeichernGesperrt(d, tok) {
       if (x.spalte === 'Vorname') m.vorname = x.neu;
       if (x.spalte === 'Nachname') m.nachname = x.neu;
     });
-    var neuKey = dienstMitgliedKey(m.nachname, m.vorname, mdWert(k, idx, 'Geburtsdatum'));
+    var neuKey = keyNeu[idx].key;
     m.key = neuKey;
     mdNameNachziehen(k, Number(idx), alt, neuKey);
     mdTokenUmschluesseln(alt.key, neuKey);
@@ -4676,6 +4702,19 @@ function mdSpeichernGesperrt(d, tok) {
     ]);
   });
 
+  // Aus der Familie herausnehmen: Verweis loeschen, eigene Mandatsreferenz, Vermerk
+  var rausInfo = [];
+  raus.forEach(function(j) {
+    var zeile = k.liste[j].row;
+    var setze = function(sp, v) { if (k.colIdx[sp] !== undefined) k.sheet.getRange(zeile, k.colIdx[sp] + 1).setValue(v); };
+    setze('Zahlungspflichtiges Mitglied', '');
+    var ref = mdWert(k, j, 'Mandatsreferenz');
+    if (!ref) { ref = maGenerateMandatsreferenz(k.sheet); setze('Mandatsreferenz', ref); }
+    var bem = mdWert(k, j, 'Bemerkungen');
+    setze('Bemerkungen', S((bem ? bem + ' | ' : '') + 'Am ' + heute + ' über „Meine Daten“ aus der Familie ' + wer + ' herausgenommen – Beitrag und Bankverbindung klären'));
+    rausInfo.push({ name: mdName(k, j), vorname: k.liste[j].vorname, email: mdWert(k, j, 'E-Mail'), ref: ref, status: mdWert(k, j, 'Status') });
+  });
+
   var emailToken = '';
   if (emailOffen) emailToken = mdTokenAnlegen('email', k.liste[i].key, MD_EMAIL_GUELTIG_STD * 60, { neu: emailOffen, weg: tok.daten.weg || '' });
 
@@ -4685,7 +4724,8 @@ function mdSpeichernGesperrt(d, tok) {
   var jetzt = new Date();
   aend.forEach(function(x) { log.appendRow([jetzt, S(x.wer), x.feld, S(zeigen(x, x.alt)), S(zeigen(x, x.neu)), tok.daten.weg || '']); });
   neue.forEach(function(m) { log.appendRow([jetzt, S(m.vorname + ' ' + m.nachname), 'Neues Familienmitglied', '', S('geb. ' + m.geburtsdatum + ', Familie ' + wer), tok.daten.weg || '']); });
-  try { if (neue.length || Object.keys(namenAlt).length) ersatzSchreibeFamilien(); } catch (eFam) { console.error('Familien-Spalte: ' + eFam); }
+  rausInfo.forEach(function(m) { log.appendRow([jetzt, S(m.name), 'Aus Familie herausgenommen', S('Familie ' + wer), 'eigene Mitgliedschaft', tok.daten.weg || '']); });
+  try { if (neue.length || raus.length || Object.keys(namenAlt).length) ersatzSchreibeFamilien(); } catch (eFam) { console.error('Familien-Spalte: ' + eFam); }
   SpreadsheetApp.flush();
 
   // Mails: Bestaetigung an die bisherige Adresse, Info an den Vorstand, Link an die neue Adresse
@@ -4695,6 +4735,7 @@ function mdSpeichernGesperrt(d, tok) {
     zeilen.push('• ' + (x.i === i ? '' : x.wer + ' – ') + x.feld + ': ' + (zeigen(x, x.alt) || '(leer)') + ' → ' + (zeigen(x, x.neu) || '(leer)'));
   });
   neue.forEach(function(m) { zeilen.push('• Neues Familienmitglied: ' + m.vorname + ' ' + m.nachname + ' (geb. ' + m.geburtsdatum + ')'); });
+  rausInfo.forEach(function(m) { zeilen.push('• ' + m.name + ' gehört nicht mehr zur Familienmitgliedschaft und wird als eigenes Mitglied geführt'); });
   if (emailOffen) zeilen.push('• E-Mail: neue Adresse ' + emailOffen + ' – gilt erst, wenn sie über den Link in der Mail an diese Adresse bestätigt wurde');
   try {
     if (emailOffen) {
@@ -4710,12 +4751,23 @@ function mdSpeichernGesperrt(d, tok) {
         'danke, dass Du Deine Daten aktuell hältst! Folgendes haben wir gerade übernommen:\n\n' + zeilen.join('\n') + '\n\n' +
         (bankGeaendert ? 'Der Mitgliedsbeitrag wird künftig von dem neuen Konto eingezogen.\n\n' : '') +
         (neue.length ? 'Schön, dass Eure Familie bei uns wächst – herzlich willkommen!\n\n' : '') +
+        (rausInfo.length ? 'Wegen des eigenen Mitgliedsbeitrags meldet sich der Vorstand. Soll die Mitgliedschaft stattdessen enden, nutzt bitte die Kündigung auf der Vereinsseite.\n\n' : '') +
         'Falls Du diese Änderung nicht selbst vorgenommen hast, melde Dich bitte gleich bei uns: ' + VEREIN_EMAIL_FALLBACK);
     }
+    rausInfo.forEach(function(m) {
+      if (!maIsEmail(m.email) || dienstNorm(m.email) === dienstNorm(zielAlt)) return;
+      helferMail(m.email, 'Deine Mitgliedschaft läuft jetzt eigenständig',
+        'Hallo ' + m.vorname + ',\n\n' +
+        wer + ' hat Dich aus der gemeinsamen Familienmitgliedschaft herausgenommen. Du bleibst Mitglied im Boulderverein Zugzwang – jetzt mit eigener Mitgliedschaft.\n\n' +
+        'Wegen Deines Beitrags meldet sich der Vorstand bei Dir. Deine Bankverbindung kannst Du schon jetzt selbst hinterlegen: ' + MD_SEITE + '\n\n' +
+        'Wenn Du lieber austreten möchtest, findest Du die Kündigung auf unserer Vereinsseite. Bei Fragen: ' + VEREIN_EMAIL_FALLBACK);
+    });
     mdVorstandMail('Mitgliedsdaten geändert: ' + wer,
       wer + ' hat über „Meine Daten“ Folgendes geändert (bereits in der Mitgliederliste):\n\n' + zeilen.join('\n') + '\n\n' +
       'Zugang: ' + (tok.daten.weg || '–') + '\n' +
       (bankGeaendert ? 'Neue Bankverbindung: SEPA-Mandat online bestätigt am ' + heute + '. Die vollständige IBAN steht in der Mitgliederliste.\n' : '') +
+      (rausInfo.length ? 'Aus der Familie herausgenommen: ' + rausInfo.map(function(m) { return m.name + ' (Mandatsreferenz ' + m.ref + ', Status noch „' + m.status + '“)'; }).join(', ') +
+        '. Bitte Beitragskategorie und Bankverbindung klären – auch, ob für ' + wer + ' weiter der Familienbeitrag gilt.\n' : '') +
       (neue.length ? 'Neue Familienmitglieder: bitte Beitragskategorie und Lastschrift des Hauptmitglieds prüfen (Status der neuen Zeilen: ' + statusNeu + ').\n' : ''));
   } catch (eMail) {
     console.error('Meine Daten: Mail fehlgeschlagen: ' + eMail);
