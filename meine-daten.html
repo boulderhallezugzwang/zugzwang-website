@@ -291,7 +291,7 @@ $('anfrage').addEventListener('submit', async ev => {
   const r = await rufe({ action: 'mdAnfrage', ...basis, email }, $('aSenden'));
   if (r) {
     $('anfrage').hidden = true;
-    meldung(true, 'Wenn Deine Angaben mit unseren Daten übereinstimmen, haben wir Dir gerade einen Link an ' + email + ' geschickt. Er gilt 60 Minuten. Schau bitte auch im Spam-Ordner nach.');
+    meldung(true, 'Wenn Deine Angaben mit unseren Daten übereinstimmen, haben wir Dir gerade einen Link an ' + email + ' geschickt. Er gilt 60 Minuten und lässt sich nur einmal öffnen. Schau bitte auch im Spam-Ordner nach.');
   }
 });
 
@@ -430,7 +430,14 @@ async function ladeDaten() {
   }
   let alt = '';
   try { alt = sessionStorage.getItem('zz_md') || ''; } catch (err) {}
-  if (t || alt) { merkeToken(t || alt); ladeDaten(); }
+  if (t) {
+    // Der Link aus der Mail gilt nur einmal; danach arbeitet dieser Tab mit einem eigenen Schluessel
+    ansicht('laden');
+    const r = await rufe({ action: 'mdEinloesen', t });
+    if (r) { merkeToken(r.t); meldung(true, ''); fuelle(r); }
+    else { vergissToken(); ansicht('anfrage'); }
+  }
+  else if (alt) { merkeToken(alt); ladeDaten(); }
   else ansicht('anfrage');
 })();
 </script>

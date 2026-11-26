@@ -609,9 +609,13 @@ ok(m.ok&&mc.mails.length===0&&!ms.Datenlinks,'Anfrage mit falscher E-Mail: gleic
 ok(post(mc,{action:'mdAnfrage',vorname:'Eva',nachname:'Müller',geburtsdatum:'1991-05-03',email:'eva@example.org'}).ok&&mc.mails.length===0,'Anfrage mit falschem Geburtsdatum: keine Mail');
 m=post(mc,{action:'mdAnfrage',...EVA,email:' EVA@example.org '});
 const tk=b=>(b.match(/\?[te]=([0-9a-f]{40})/)||[])[1];
-const T1=tk(mc.mails[0].body);
-ok(m.ok&&mc.mails.length===1&&mc.mails[0].to==='eva@example.org'&&!!T1&&/meine-daten\.html\?t=/.test(mc.mails[0].body),'Anfrage: Link per Mail an die hinterlegte Adresse');
-ok(ms.Datenlinks.rows.length===2&&!JSON.stringify(ms.Datenlinks.rows).includes(T1),'Link liegt nur als Hash in der Tabelle');
+const L1=tk(mc.mails[0].body);
+ok(m.ok&&mc.mails.length===1&&mc.mails[0].to==='eva@example.org'&&!!L1&&/meine-daten\.html\?t=/.test(mc.mails[0].body),'Anfrage: Link per Mail an die hinterlegte Adresse');
+ok(ms.Datenlinks.rows.length===2&&!JSON.stringify(ms.Datenlinks.rows).includes(L1),'Link liegt nur als Hash in der Tabelle');
+ok(!!post(mc,{action:'mdLaden',t:L1}).error&&!!post(mc,{action:'mdSpeichern',t:L1,ich:{ort:'X'}}).error,'Mail-Link allein oeffnet nichts, er muss eingeloest werden');
+m=post(mc,{action:'mdEinloesen',t:L1}); const T1=m.t;
+ok(m.ok&&/^[0-9a-f]{40}$/.test(T1)&&T1!==L1&&m.ich.vorname==='Eva','Mail-Link eingeloest: Daten und Sitzungs-Schluessel');
+ok(/schon einmal/.test(post(mc,{action:'mdEinloesen',t:L1}).error)&&!!post(mc,{action:'mdEinloesen',t:T1}).error&&post(mc,{action:'mdLaden',t:T1}).ok,'Mail-Link gilt nur einmal, die Sitzung laeuft weiter');
 ok(!!post(mc,{action:'mdLaden',t:'a'.repeat(40)}).error&&!!post(mc,{action:'mdLaden',t:'x'}).error&&!!post(mc,{action:'mdLaden'}).error,'Laden: ungueltiger Link abgelehnt');
 m=post(mc,{action:'mdLaden',t:T1});
 ok(m.ok&&m.istHaupt&&m.ich.strasse==='Weg 1'&&m.ich.email==='eva@example.org'&&m.familie.length===1&&m.familie[0].vorname==='Kim'&&m.darfHinzufuegen,'Laden: eigene Daten und Familie');
@@ -654,13 +658,13 @@ n0=mc.mails.length;
 m=post(mc,{action:'mdSpeichern',t:T1,ich:{email:'eva.neu@example.org'}});
 const T2=tk(mc.mails[n0].body);
 ok(m.ok&&m.emailOffen==='eva.neu@example.org'&&M[1][col('E-Mail')]==='eva@example.org'&&mc.mails[n0].to==='eva.neu@example.org'&&/\?e=/.test(mc.mails[n0].body)&&mc.mails[n0+1].to==='eva@example.org','neue E-Mail: erst Bestaetigungslink an neue Adresse, Info an alte');
-ok(!!post(mc,{action:'mdLaden',t:T2}).error&&!!post(mc,{action:'mdEmailBestaetigen',t:T1}).error,'Zugangs- und Bestaetigungslink nicht vertauschbar');
+ok(!!post(mc,{action:'mdLaden',t:T2}).error&&!!post(mc,{action:'mdEinloesen',t:T2}).error&&!!post(mc,{action:'mdEmailBestaetigen',t:T1}).error,'Zugangs- und Bestaetigungslink nicht vertauschbar');
 n0=mc.mails.length; m=post(mc,{action:'mdEmailBestaetigen',t:T2});
 ok(m.ok&&M[1][col('E-Mail')]==='eva.neu@example.org'&&M[4][col('E-Mail')]==='eva.neu@example.org'&&M[2][col('E-Mail')]==='kim@example.org','E-Mail bestaetigt: gilt auch fuer Angehoerige mit bisher gleicher Adresse');
 ok(mc.mails[n0].to==='eva@example.org'&&mc.mails[n0+1].to==='vorstand@example.org'&&!!post(mc,{action:'mdEmailBestaetigen',t:T2}).error,'alte Adresse und Vorstand informiert, Link nur einmal gueltig');
 // Angehoerige: nur eigene Daten
 n0=mc.mails.length; post(mc,{action:'mdAnfrage',vorname:'Kim',nachname:'Müller',geburtsdatum:'2015-01-01',email:'kim@example.org'});
-const T3=tk(mc.mails[n0].body); m=post(mc,{action:'mdLaden',t:T3});
+const T3=post(mc,{action:'mdEinloesen',t:tk(mc.mails[n0].body)}).t; m=post(mc,{action:'mdLaden',t:T3});
 ok(m.ok&&!m.istHaupt&&!m.bank&&m.familie.length===0&&m.hauptName==='Eva Schmidt'&&!m.darfHinzufuegen,'Angehoerige sehen nur eigene Daten');
 ok(!!post(mc,{action:'mdSpeichern',t:T3,iban:IB1,sepaOk:true}).error&&!!post(mc,{action:'mdSpeichern',t:T3,neu:[{vorname:'X',nachname:'Y',geburtsdatum:'2020-01-01'}],zustimmung:true}).error&&M[1][col('IBAN')]===IB2&&M.length===5,'Angehoerige: keine Bankdaten, keine neuen Mitglieder');
 // Geburtsdatum korrigieren
@@ -679,7 +683,7 @@ ok(m.ok&&M[2][col('Zahlungspflichtiges Mitglied')]===''&&/^ZZ-\d{4}-0003$/.test(
 const rm=mc.mails.slice(n0);
 ok(rm.some(x=>x.to==='kim@example.org'&&/eigenständig/.test(x.subject))&&rm.some(x=>x.to==='vorstand@example.org'&&/Kim Müller/.test(x.body)&&/Beitragskategorie/.test(x.body)),'Herausnehmen: Mail an das Mitglied und Hinweis an den Vorstand');
 n0=mc.mails.length; post(mc,{action:'mdAnfrage',vorname:'Kim',nachname:'Müller',geburtsdatum:'2015-01-01',email:'kim@example.org'});
-m=post(mc,{action:'mdLaden',t:tk(mc.mails[n0].body)}); ok(m.ok&&m.istHaupt&&!!m.bank&&m.familie.length===0,'herausgenommenes Mitglied verwaltet sich danach selbst');
+m=post(mc,{action:'mdEinloesen',t:tk(mc.mails[n0].body)}); ok(m.ok&&m.istHaupt&&!!m.bank&&m.familie.length===0,'herausgenommenes Mitglied verwaltet sich danach selbst');
 // Ersatzweg: Mobilnummer + IBAN-Endziffern
 const ES={vorname:'Eva',nachname:'Schmidt',geburtsdatum:'03.05.1990'};
 m=post(mc,{action:'mdDirekt',...ES,mobil:'+49 160 1234567',iban4:'2051'});

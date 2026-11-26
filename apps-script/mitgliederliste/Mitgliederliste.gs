@@ -228,6 +228,7 @@ function doPost(e) {
     // Oeffentlich: Mitglieder aendern ihre eigenen Daten (Zugang per Link)
     if (action === 'mdAnfrage') return jsonResponse(mdAnfrage(body));
     if (action === 'mdDirekt') return jsonResponse(mdDirekt(body));
+    if (action === 'mdEinloesen') return jsonResponse(mdEinloesen(body.t));
     if (action === 'mdLaden') return jsonResponse(mdLaden(body.t));
     if (action === 'mdSpeichern') return jsonResponse(mdSpeichern(body));
     if (action === 'mdEmailBestaetigen') return jsonResponse(mdEmailBestaetigen(body.t));
@@ -4428,12 +4429,12 @@ function mdAnfrage(d) {
   if (i >= 0) {
     var ziel = k.liste[i].email || k.liste[mdHaupt(k, i)].email;
     if (maIsEmail(ziel) && dienstNorm(ziel) === dienstNorm(email)) {
-      var token = mdTokenAnlegen('zugang', p.key, MD_GUELTIG_MIN, { weg: 'E-Mail-Link' });
+      var token = mdTokenAnlegen('link', p.key, MD_GUELTIG_MIN, { weg: 'E-Mail-Link' });
       helferMail(ziel, 'Dein Link zu Deinen Mitgliedsdaten',
         'Hallo ' + k.liste[i].vorname + ',\n\n' +
         'über diesen Link kannst Du Deine Mitgliedsdaten ansehen und ändern:\n\n' +
         MD_SEITE + '?t=' + token + '\n\n' +
-        'Der Link gilt ' + MD_GUELTIG_MIN + ' Minuten. Wenn Du ihn nicht angefordert hast, kannst Du diese Mail einfach ignorieren – ohne den Link ändert sich nichts.');
+        'Der Link gilt ' + MD_GUELTIG_MIN + ' Minuten und lässt sich nur einmal öffnen. Wenn Du ihn nicht angefordert hast, kannst Du diese Mail einfach ignorieren – ohne den Link ändert sich nichts.');
     }
   }
   return { ok: true };
@@ -4489,6 +4490,26 @@ function mdAnsicht(k, i) {
     out.hauptName = mdName(k, k.hauptVon[i]);
   }
   return out;
+}
+
+// Der Link aus der Mail gilt nur einmal: beim ersten Oeffnen wird er gegen einen
+// Sitzungs-Schluessel getauscht, den nur dieser Browser-Tab kennt.
+function mdEinloesen(t) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var tok = mdTokenFinde(t, 'link');
+    if (!tok) return { error: 'Dieser Link ist abgelaufen oder wurde schon einmal geöffnet. Bitte fordere einen neuen an.' };
+    var k = mdKontext();
+    var i = mdIndex(k, tok.key);
+    tok.sheet.deleteRow(tok.row);
+    if (i < 0) return { error: MD_FEHLER_LINK };
+    var out = mdAnsicht(k, i);
+    out.t = mdTokenAnlegen('zugang', tok.key, MD_GUELTIG_MIN, { weg: tok.daten.weg || 'E-Mail-Link' });
+    return out;
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function mdLaden(t) {
