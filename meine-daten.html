@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Meine Daten — Boulderverein Zugzwang e.V.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --black: #141414;
+    --dark: #1c1c1c;
+    --dark-card: #232323;
+    --dark-border: #333;
+    --yellow: #D4A020;
+    --yellow-light: #E8B930;
+    --cream: #E8DCC8;
+    --cream-dim: #c4b9a6;
+    --text: #d4d0c8;
+    --text-dim: #8a8680;
+    --error: #e74c3c;
+    --error-bg: rgba(231,76,60,0.1);
+    --success: #2ecc71;
+    --success-bg: rgba(46,204,113,0.1);
+    --radius: 8px;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px; line-height: 1.55;
+    color: var(--text); background: var(--black);
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh; display: flex; flex-direction: column;
+  }
+  nav {
+    background: rgba(20,20,20,0.92);
+    border-bottom: 1px solid var(--dark-border);
+    text-align: center; padding: 12px 24px;
+  }
+  .nav-logo {
+    font-family: 'Barlow Condensed', sans-serif;
+    font-weight: 800; font-size: 22px;
+    letter-spacing: 1px; text-transform: uppercase; text-decoration: none;
+  }
+  .nav-logo .zug { color: var(--cream); }
+  .nav-logo .zwang { color: var(--yellow); }
+
+  main { flex: 1; width: 100%; max-width: 620px; margin: 0 auto; padding: 36px 20px 40px; }
+  h1 {
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 30px; font-weight: 800; color: var(--cream);
+    text-transform: uppercase; letter-spacing: 0.5px;
+    padding-bottom: 14px; margin-bottom: 22px;
+    border-bottom: 2px solid var(--yellow);
+  }
+  .card {
+    background: var(--dark-card); border: 1px solid var(--dark-border);
+    border-radius: var(--radius); padding: 22px; margin-bottom: 20px;
+  }
+  .ev-titel {
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 24px; font-weight: 700; color: var(--cream); line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  .ev-zeit { color: var(--yellow-light); margin-top: 6px; font-weight: 500; }
+  .frage { color: var(--cream-dim); margin-bottom: 14px; }
+  .buttons { display: flex; gap: 12px; flex-wrap: wrap; }
+  button {
+    flex: 1 1 160px; min-height: 52px; padding: 12px 16px;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 19px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;
+    border-radius: var(--radius); cursor: pointer;
+    border: 2px solid var(--dark-border); background: var(--dark); color: var(--cream);
+    transition: border-color 0.15s, background 0.15s, color 0.15s;
+  }
+  button:hover:not(:disabled) { border-color: var(--cream-dim); }
+  button:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+  button:disabled { opacity: 0.55; cursor: default; }
+  #btnJa.vorschlag   { border-color: var(--success); }
+  #btnNein.vorschlag { border-color: var(--error); }
+  #btnJa.gewaehlt    { background: var(--success-bg); border-color: var(--success); color: var(--success); }
+  #btnNein.gewaehlt  { background: var(--error-bg); border-color: var(--error); color: var(--error); }
+  .msg { border-radius: var(--radius); padding: 14px 16px; margin-bottom: 20px; }
+  .msg.ok  { background: var(--success-bg); border: 1px solid var(--success); color: var(--cream); }
+  .msg.err { background: var(--error-bg); border: 1px solid var(--error); color: var(--cream); }
+  .hinweis { font-size: 13px; color: var(--text-dim); }
+  [hidden] { display: none !important; }
+  footer { text-align: center; padding: 20px; font-size: 12px; color: var(--text-dim); border-top: 1px solid var(--dark-border); }
+  footer a { color: var(--text-dim); }
+
+  h2 {
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 21px; font-weight: 700; color: var(--cream);
+    text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 14px;
+  }
+  p.text { color: var(--cream-dim); margin-bottom: 14px; }
+  label { display: block; font-size: 13px; color: var(--cream-dim); margin-bottom: 5px; font-weight: 500; }
+  input[type=text], input[type=email], input[type=tel], input[type=date] {
+    width: 100%; min-height: 46px; padding: 10px 12px;
+    font-family: inherit; font-size: 16px;
+    color: var(--cream); background: var(--dark);
+    border: 1px solid var(--dark-border); border-radius: var(--radius);
+  }
+  input:focus-visible { outline: 2px solid var(--yellow); outline-offset: 1px; }
+  input[readonly] { color: var(--text-dim); }
+  .feld { margin-bottom: 14px; min-width: 0; }
+  .reihe { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .reihe.plzort { grid-template-columns: 110px 1fr; }
+  @media (max-width: 480px) { .reihe { grid-template-columns: 1fr; } .reihe.plzort { grid-template-columns: 100px 1fr; } }
+  button.haupt { flex: none; width: 100%; background: var(--yellow); border-color: var(--yellow); color: var(--black); }
+  button.haupt:hover:not(:disabled) { background: var(--yellow-light); border-color: var(--yellow-light); }
+  button.klein {
+    flex: none; min-height: 40px; padding: 8px 14px; font-size: 16px;
+    font-family: 'DM Sans', sans-serif; text-transform: none; letter-spacing: 0; font-weight: 500;
+  }
+  button.link {
+    flex: none; min-height: 0; padding: 0; border: 0; background: none;
+    font-family: inherit; font-size: 14px; font-weight: 400; text-transform: none; letter-spacing: 0;
+    color: var(--yellow-light); text-decoration: underline; text-align: left;
+  }
+  .check { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 14px; color: var(--cream-dim); font-size: 14px; }
+  .check input { width: 20px; height: 20px; margin-top: 2px; flex: none; accent-color: var(--yellow); }
+  .check a, p.text a, .hinweis a { color: var(--yellow-light); }
+  .person { border-top: 1px solid var(--dark-border); padding-top: 16px; margin-top: 16px; }
+  #famListe .person:first-of-type { border-top: 0; padding-top: 0; margin-top: 0; }
+  #neuBlock { margin-top: 16px; }
+  .person-kopf { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; margin-bottom: 10px; color: var(--cream); font-weight: 600; }
+  .person-kopf span { color: var(--text-dim); font-weight: 400; font-size: 13px; }
+  .hinweis { margin-bottom: 14px; }
+  .aktuell { color: var(--cream); font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+
+<nav>
+  <a href="index.html" class="nav-logo"><span class="zug">Zug</span><span class="zwang">zwang</span></a>
+</nav>
+
+<main>
+  <h1>Meine Daten</h1>
+
+  <div class="msg ok" id="erfolg" role="status" hidden></div>
+  <div class="msg err" id="fehler" role="alert" hidden></div>
+  <p class="hinweis" id="laden" hidden>Einen Moment …</p>
+
+  <!-- Schritt 1: Link anfordern -->
+  <form id="anfrage" hidden novalidate>
+    <div class="card">
+      <p class="text">Hier kannst Du Deine Mitgliedsdaten selbst ansehen und ändern – Adresse, Telefon, E-Mail, Bankverbindung und Deine Familienmitglieder. Wir schicken Dir dafür einen Link an Deine bei uns hinterlegte E-Mail-Adresse.</p>
+      <div class="reihe">
+        <div class="feld"><label for="aVorname">Vorname</label><input type="text" id="aVorname" autocomplete="given-name" maxlength="100"></div>
+        <div class="feld"><label for="aNachname">Nachname</label><input type="text" id="aNachname" autocomplete="family-name" maxlength="100"></div>
+      </div>
+      <div class="feld"><label for="aGeburt">Geburtsdatum</label><input type="date" id="aGeburt" autocomplete="bday"></div>
+      <div class="feld" id="aEmailFeld"><label for="aEmail">E-Mail-Adresse, die bei uns hinterlegt ist</label><input type="email" id="aEmail" autocomplete="email" maxlength="200"></div>
+      <div id="ersatz" hidden>
+        <p class="text">Dann prüfen wir stattdessen Deine Mobilnummer und die letzten vier Stellen Deiner IBAN (bei Familien: die des Hauptmitglieds).</p>
+        <div class="reihe">
+          <div class="feld"><label for="aMobil">Mobilnummer, die bei uns hinterlegt ist</label><input type="tel" id="aMobil" autocomplete="tel" maxlength="30"></div>
+          <div class="feld"><label for="aIban4">Letzte 4 Stellen der IBAN</label><input type="text" id="aIban4" inputmode="numeric" maxlength="4" autocomplete="off"></div>
+        </div>
+      </div>
+      <button type="submit" class="haupt" id="aSenden">Link anfordern</button>
+    </div>
+    <button type="button" class="link" id="ersatzSchalter">Ich komme nicht mehr an meine E-Mail-Adresse</button>
+  </form>
+
+  <!-- Schritt 2: Daten aendern -->
+  <form id="daten" hidden novalidate>
+    <div class="card">
+      <h2>Meine Angaben</h2>
+      <div class="reihe">
+        <div class="feld"><label for="dVorname">Vorname</label><input type="text" id="dVorname" maxlength="100"></div>
+        <div class="feld"><label for="dNachname">Nachname</label><input type="text" id="dNachname" maxlength="100"></div>
+      </div>
+      <div class="feld"><label for="dGeburt">Geburtsdatum</label><input type="text" id="dGeburt" readonly></div>
+      <div class="feld"><label for="dStrasse">Straße und Hausnummer</label><input type="text" id="dStrasse" autocomplete="street-address" maxlength="100"></div>
+      <div class="reihe plzort">
+        <div class="feld"><label for="dPlz">PLZ</label><input type="text" id="dPlz" inputmode="numeric" autocomplete="postal-code" maxlength="5"></div>
+        <div class="feld"><label for="dOrt">Ort</label><input type="text" id="dOrt" autocomplete="address-level2" maxlength="100"></div>
+      </div>
+      <div class="reihe">
+        <div class="feld"><label for="dTelefon">Mobilnummer</label><input type="tel" id="dTelefon" autocomplete="tel" maxlength="30"></div>
+        <div class="feld"><label for="dEmail">E-Mail</label><input type="email" id="dEmail" autocomplete="email" maxlength="200"></div>
+      </div>
+      <p class="hinweis">Eine neue E-Mail-Adresse gilt erst, wenn Du sie über den Link bestätigt hast, den wir an die neue Adresse schicken. Das Geburtsdatum kann nur der Vorstand korrigieren.</p>
+      <p class="hinweis" id="dAngehoerig" hidden></p>
+    </div>
+
+    <div class="card" id="bankCard" hidden>
+      <h2>Bankverbindung</h2>
+      <p class="text">Aktuell hinterlegt: <span class="aktuell" id="bIbanAlt"></span></p>
+      <div class="feld"><label for="bInhaber">Kontoinhaber</label><input type="text" id="bInhaber" maxlength="100"></div>
+      <div class="feld"><label for="bIban">Neue IBAN (leer lassen, wenn sich nichts ändert)</label><input type="text" id="bIban" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="42"></div>
+      <label class="check" id="bSepaZeile" hidden><input type="checkbox" id="bSepa"><span>Ich ermächtige den Boulderverein Zugzwang e.V., den Mitgliedsbeitrag von diesem Konto per SEPA-Lastschrift einzuziehen. Meine Mandatsreferenz bleibt unverändert.</span></label>
+    </div>
+
+    <div class="card" id="famCard" hidden>
+      <h2>Familienmitglieder</h2>
+      <div id="famListe"></div>
+      <div id="neuListe"></div>
+      <div id="neuBlock" hidden>
+        <button type="button" class="klein" id="neuKnopf">+ Familienmitglied hinzufügen</button>
+        <label class="check" id="neuZustimmungZeile" hidden style="margin-top:14px;"><input type="checkbox" id="neuZustimmung"><span>Ich melde die neuen Familienmitglieder verbindlich an und erkenne für sie <a href="info.html#satzung" target="_blank" rel="noopener">Satzung</a>, <a href="info.html#beitragsordnung" target="_blank" rel="noopener">Beitragsordnung</a> und <a href="info.html#datenschutz" target="_blank" rel="noopener">Datenschutzhinweise</a> an. Der Mitgliedsbeitrag kann sich dadurch ändern.</span></label>
+      </div>
+    </div>
+
+    <button type="submit" class="haupt" id="dSpeichern">Änderungen speichern</button>
+    <p class="hinweis" style="margin-top:14px;">Deine Änderungen stehen sofort in der Mitgliederliste. Du und der Vorstand bekommt eine Bestätigung per E-Mail.</p>
+  </form>
+</main>
+
+<footer>
+  Boulderverein Zugzwang e.V. · <a href="impressum.html">Impressum</a> · <a href="info.html#datenschutz">Datenschutz</a>
+</footer>
+
+<script>
+// Haupt-Backend (gleiche Bereitstellung wie intern.html / antrag.html)
+const API_URL = 'https://script.google.com/macros/s/AKfycbxXkHbHkiWKDfk4alZR4iK8tb-Nqj1DysP2fE-q53Sf4Okt4fP0DOs17_nPPhqLdquS9w/exec';
+
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+let token = '';
+let stand = null;          // zuletzt geladene Daten
+let neuZaehler = 0;
+
+function zeige(id, text) { const el = $(id); el.textContent = text; el.hidden = !text; }
+function meldung(ok, text) {
+  zeige('erfolg', ok ? text : ''); zeige('fehler', ok ? '' : text);
+  if (text) (ok ? $('erfolg') : $('fehler')).scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function ansicht(name) {
+  $('anfrage').hidden = name !== 'anfrage';
+  $('daten').hidden = name !== 'daten';
+  $('laden').hidden = name !== 'laden';
+}
+
+async function post(body) {
+  const resp = await fetch(API_URL, {
+    method: 'POST', redirect: 'follow',
+    headers: { 'Content-Type': 'text/plain' },
+    body: JSON.stringify(body)
+  });
+  return resp.json();
+}
+async function rufe(body, knopf) {
+  if (knopf) knopf.disabled = true;
+  try {
+    const r = await post(body);
+    if (!r || r.error) throw new Error((r && r.error) || 'Das hat leider nicht geklappt.');
+    return r;
+  } catch (e) {
+    meldung(false, e.message && e.message !== 'Failed to fetch' ? e.message : 'Keine Verbindung. Bitte versuche es gleich noch einmal.');
+    return null;
+  } finally {
+    if (knopf) knopf.disabled = false;
+  }
+}
+
+function merkeToken(t) { token = t; try { sessionStorage.setItem('zz_md', t); } catch (e) {} }
+function vergissToken() { token = ''; try { sessionStorage.removeItem('zz_md'); } catch (e) {} }
+
+// ── Schritt 1: Link anfordern ──
+let ersatzweg = false;
+$('ersatzSchalter').addEventListener('click', () => {
+  ersatzweg = !ersatzweg;
+  $('ersatz').hidden = !ersatzweg;
+  $('aEmailFeld').hidden = ersatzweg;
+  $('aSenden').textContent = ersatzweg ? 'Meine Daten öffnen' : 'Link anfordern';
+  $('ersatzSchalter').textContent = ersatzweg ? 'Doch lieber einen Link per E-Mail' : 'Ich komme nicht mehr an meine E-Mail-Adresse';
+  meldung(true, '');
+});
+
+$('anfrage').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  meldung(true, '');
+  const basis = { vorname: $('aVorname').value.trim(), nachname: $('aNachname').value.trim(), geburtsdatum: $('aGeburt').value };
+  if (!basis.vorname || !basis.nachname || !basis.geburtsdatum) { meldung(false, 'Bitte gib Vorname, Nachname und Geburtsdatum an.'); return; }
+  if (ersatzweg) {
+    const mobil = $('aMobil').value.trim(), iban4 = $('aIban4').value.trim();
+    if (!mobil || !/^[A-Za-z0-9]{4}$/.test(iban4)) { meldung(false, 'Bitte gib Deine Mobilnummer und die letzten 4 Stellen der IBAN an.'); return; }
+    const r = await rufe({ action: 'mdDirekt', ...basis, mobil, iban4 }, $('aSenden'));
+    if (r) { merkeToken(r.t); ladeDaten(); }
+    return;
+  }
+  const email = $('aEmail').value.trim();
+  if (!/^\S+@\S+\.\S+$/.test(email)) { meldung(false, 'Bitte gib Deine E-Mail-Adresse an.'); return; }
+  const r = await rufe({ action: 'mdAnfrage', ...basis, email }, $('aSenden'));
+  if (r) {
+    $('anfrage').hidden = true;
+    meldung(true, 'Wenn Deine Angaben mit unseren Daten übereinstimmen, haben wir Dir gerade einen Link an ' + email + ' geschickt. Er gilt 60 Minuten. Schau bitte auch im Spam-Ordner nach.');
+  }
+});
+
+// ── Schritt 2: Daten anzeigen und aendern ──
+function feld(typ, id, label, wert, extra) {
+  const wrap = document.createElement('div'); wrap.className = 'feld';
+  const l = document.createElement('label'); l.htmlFor = id; l.textContent = label;
+  const i = document.createElement('input'); i.type = typ; i.id = id; i.value = wert || ''; i.maxLength = 100;
+  Object.assign(i, extra || {});
+  wrap.append(l, i); return wrap;
+}
+function reihe(...kinder) { const r = document.createElement('div'); r.className = 'reihe'; r.append(...kinder); return r; }
+
+function fuelle(d) {
+  stand = d;
+  const i = d.ich;
+  $('dVorname').value = i.vorname; $('dNachname').value = i.nachname; $('dGeburt').value = i.geburtsdatum;
+  $('dStrasse').value = i.strasse; $('dPlz').value = i.plz; $('dOrt').value = i.ort;
+  $('dTelefon').value = i.telefon; $('dEmail').value = i.email;
+  zeige('dAngehoerig', d.istHaupt ? '' : 'Du bist als Familienmitglied von ' + d.hauptName + ' eingetragen. Bankverbindung und weitere Familienmitglieder kann nur ' + d.hauptName + ' ändern.');
+
+  $('bankCard').hidden = !d.bank;
+  if (d.bank) {
+    $('bIbanAlt').textContent = d.bank.iban || 'keine';
+    $('bInhaber').value = d.bank.kontoinhaber || '';
+    $('bIban').value = ''; $('bSepa').checked = false; $('bSepaZeile').hidden = true;
+  }
+
+  $('famCard').hidden = !(d.istHaupt && (d.familie.length || d.darfHinzufuegen));
+  const liste = $('famListe'); liste.textContent = '';
+  d.familie.forEach((f, n) => {
+    const p = document.createElement('div'); p.className = 'person'; p.dataset.id = f.id;
+    const kopf = document.createElement('div'); kopf.className = 'person-kopf';
+    const geb = document.createElement('span'); geb.textContent = 'geb. ' + f.geburtsdatum;
+    kopf.append(f.vorname + ' ' + f.nachname, geb);
+    p.append(kopf,
+      reihe(feld('text', 'fV' + n, 'Vorname', f.vorname), feld('text', 'fN' + n, 'Nachname', f.nachname)),
+      reihe(feld('tel', 'fT' + n, 'Mobilnummer', f.telefon, { maxLength: 30 }), feld('email', 'fE' + n, 'E-Mail', f.email, { maxLength: 200 })));
+    liste.append(p);
+  });
+  $('neuListe').textContent = '';
+  $('neuBlock').hidden = !d.darfHinzufuegen;
+  $('neuZustimmung').checked = false; $('neuZustimmungZeile').hidden = true;
+  ansicht('daten');
+}
+
+$('bIban').addEventListener('input', () => { $('bSepaZeile').hidden = !$('bIban').value.trim(); });
+
+$('neuKnopf').addEventListener('click', () => {
+  const n = ++neuZaehler;
+  const p = document.createElement('div'); p.className = 'person neu';
+  const kopf = document.createElement('div'); kopf.className = 'person-kopf';
+  const weg = document.createElement('button'); weg.type = 'button'; weg.className = 'link'; weg.textContent = 'entfernen';
+  weg.addEventListener('click', () => { p.remove(); $('neuZustimmungZeile').hidden = !document.querySelector('.person.neu'); });
+  kopf.append('Neues Familienmitglied', weg);
+  p.append(kopf,
+    reihe(feld('text', 'nV' + n, 'Vorname', ''), feld('text', 'nN' + n, 'Nachname', stand ? stand.ich.nachname : '')),
+    feld('date', 'nG' + n, 'Geburtsdatum', '', { maxLength: undefined }));
+  $('neuListe').append(p);
+  $('neuZustimmungZeile').hidden = false;
+  p.querySelector('input').focus();
+});
+
+$('daten').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  meldung(true, '');
+  const body = { action: 'mdSpeichern', t: token,
+    ich: { vorname: $('dVorname').value, nachname: $('dNachname').value, strasse: $('dStrasse').value,
+           plz: $('dPlz').value, ort: $('dOrt').value, telefon: $('dTelefon').value, email: $('dEmail').value } };
+  if (stand.bank) {
+    body.kontoinhaber = $('bInhaber').value;
+    const iban = $('bIban').value.replace(/\s+/g, '');
+    if (iban) {
+      if (!$('bSepa').checked) { meldung(false, 'Bitte bestätige das SEPA-Lastschriftmandat für das neue Konto.'); return; }
+      body.iban = iban; body.sepaOk = true;
+    }
+  }
+  if (stand.istHaupt) {
+    body.familie = [...document.querySelectorAll('#famListe .person')].map(p => {
+      const [v, n, t, e] = p.querySelectorAll('input');
+      return { id: p.dataset.id, vorname: v.value, nachname: n.value, telefon: t.value, email: e.value };
+    });
+    const neue = [...document.querySelectorAll('.person.neu')].map(p => {
+      const [v, n, g] = p.querySelectorAll('input');
+      return { vorname: v.value.trim(), nachname: n.value.trim(), geburtsdatum: g.value };
+    });
+    if (neue.some(x => !x.vorname || !x.nachname || !x.geburtsdatum)) { meldung(false, 'Bitte fülle beim neuen Familienmitglied Vorname, Nachname und Geburtsdatum aus – oder entferne es wieder.'); return; }
+    if (neue.length) {
+      if (!$('neuZustimmung').checked) { meldung(false, 'Bitte bestätige die Anmeldung der neuen Familienmitglieder.'); return; }
+      body.neu = neue; body.zustimmung = true;
+    }
+  }
+  const r = await rufe(body, $('dSpeichern'));
+  if (!r) return;
+  if (r.daten) fuelle(r.daten);
+  let text = r.geaendert ? 'Gespeichert – danke! Eine Bestätigung ist per E-Mail unterwegs.' : 'Es hat sich nichts geändert.';
+  if (r.emailOffen) text += ' Deine neue E-Mail-Adresse gilt, sobald Du sie über den Link bestätigst, den wir gerade an ' + r.emailOffen + ' geschickt haben.';
+  meldung(true, text);
+});
+
+async function ladeDaten() {
+  ansicht('laden');
+  const r = await rufe({ action: 'mdLaden', t: token });
+  if (r) { meldung(true, ''); fuelle(r); }
+  else { vergissToken(); ansicht('anfrage'); }
+}
+
+// ── Start ──
+(async function start() {
+  const e = params.get('e'), t = params.get('t');
+  // Link aus der Adresszeile nehmen, damit er nicht im Verlauf stehen bleibt
+  if (e || t) history.replaceState(null, '', location.pathname);
+  if (e) {
+    ansicht('laden');
+    const r = await rufe({ action: 'mdEmailBestaetigen', t: e });
+    $('laden').hidden = true;
+    if (r) meldung(true, 'Danke! Deine neue E-Mail-Adresse ' + r.email + ' ist jetzt hinterlegt.');
+    return;
+  }
+  let alt = '';
+  try { alt = sessionStorage.getItem('zz_md') || ''; } catch (err) {}
+  if (t || alt) { merkeToken(t || alt); ladeDaten(); }
+  else ansicht('anfrage');
+})();
+</script>
+</body>
+</html>

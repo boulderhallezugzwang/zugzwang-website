@@ -3236,6 +3236,7 @@ var cfgLabels = {
   'notify_haftung': 'Haftungsausschluss',
   'notify_hallendienst': 'Hallendienst',
   'notify_kuendigung': 'Kündigung',
+  'notify_datenaenderung': 'Datenänderung durch Mitglieder',
   'notify_jugendtraining': 'Jugendtraining'
 };
 
@@ -3271,7 +3272,9 @@ function cfgRender() {
   var keys = Object.keys(cfgLabels);
   keys.forEach(function(prefix) {
     var label = cfgLabels[prefix];
-    var aktiv = cfgGetVal(prefix + '_aktiv') === 'ja';
+    var aktivWert = cfgGetVal(prefix + '_aktiv');
+    // Neue Benachrichtigung: ohne gespeicherten Wert eingeschaltet
+    var aktiv = aktivWert === 'ja' || (!aktivWert && prefix === 'notify_datenaenderung');
     var email = cfgGetVal(prefix + '_email') || '';
 
     html += '<div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border);">';
