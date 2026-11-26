@@ -168,6 +168,13 @@
     <button type="button" class="link" id="ersatzSchalter">Ich komme nicht mehr an meine E-Mail-Adresse</button>
   </form>
 
+  <!-- Link aus der Mail: erst ein Klick loest ihn ein (Mailprogramme rufen Links zur Pruefung selbst auf) -->
+  <div class="card" id="oeffnen" hidden>
+    <h2>Dein Link ist bereit</h2>
+    <p class="text">Der Link gilt nur einmal. Nach dem Öffnen kannst Du Deine Daten in diesem Fenster 60 Minuten lang ansehen und ändern.</p>
+    <button type="button" class="haupt" id="oeffnenKnopf">Meine Daten öffnen</button>
+  </div>
+
   <!-- Schritt 2: Daten aendern -->
   <form id="daten" hidden novalidate>
     <div class="card">
@@ -236,6 +243,7 @@ function ansicht(name) {
   $('anfrage').hidden = name !== 'anfrage';
   $('daten').hidden = name !== 'daten';
   $('laden').hidden = name !== 'laden';
+  $('oeffnen').hidden = name !== 'oeffnen';
 }
 
 async function post(body) {
@@ -432,10 +440,13 @@ async function ladeDaten() {
   try { alt = sessionStorage.getItem('zz_md') || ''; } catch (err) {}
   if (t) {
     // Der Link aus der Mail gilt nur einmal; danach arbeitet dieser Tab mit einem eigenen Schluessel
-    ansicht('laden');
-    const r = await rufe({ action: 'mdEinloesen', t });
-    if (r) { merkeToken(r.t); meldung(true, ''); fuelle(r); }
-    else { vergissToken(); ansicht('anfrage'); }
+    vergissToken();
+    ansicht('oeffnen');
+    $('oeffnenKnopf').addEventListener('click', async () => {
+      const r = await rufe({ action: 'mdEinloesen', t }, $('oeffnenKnopf'));
+      if (r) { merkeToken(r.t); meldung(true, ''); fuelle(r); }
+      else ansicht('anfrage');
+    });
   }
   else if (alt) { merkeToken(alt); ladeDaten(); }
   else ansicht('anfrage');
