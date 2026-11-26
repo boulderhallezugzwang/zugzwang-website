@@ -693,6 +693,10 @@ ok(/Mobilnummer \+ IBAN-Endziffern/.test(mc.mails[n0+1].body),'Ersatzweg steht i
 ok(!!post(mc,{action:'mdDirekt',...ES,mobil:'0160 1234567',iban4:'0000'}).error&&!!post(mc,{action:'mdDirekt',...ES,mobil:'0171 000000',iban4:'2051'}).error,'Ersatzweg: falsche Angaben abgelehnt');
 for(let q=0;q<2;q++) post(mc,{action:'mdDirekt',...ES,mobil:'0160 999',iban4:'0000'});
 ok(/Zu viele/.test(post(mc,{action:'mdDirekt',...ES,mobil:'0160 999',iban4:'2051'}).error),'Ersatzweg: nach 5 Versuchen gesperrt');
+{ const tg=vm.runInContext('mdTelGleich',mc);
+ok(tg('0160 1234567','1601234567')&&tg('0160 1234567','+49 160 1234567')&&tg('+49 160 1234567','0160/1234567')&&tg('01601234567','+49 (0)160 1234567')&&tg('0160 1234567','09643 1234 / 0160 1234567')&&tg('1601234567','0049 160 1234567'),'Telefonvergleich: fehlende 0, Laendervorwahl, zwei Nummern');
+ok(!tg('0160 1234567','0160 1234568')&&!tg('4567','0160 1234567')&&!tg('0160 1234567','')&&!tg('','0160 1234567'),'Telefonvergleich: falsche oder zu kurze Nummer abgelehnt');
+ok(ms['Datenänderungen'].rows.some(r=>r[2]==='Ersatzweg abgelehnt'&&/IBAN-Endziffern passen nicht/.test(r[4]))&&ms['Datenänderungen'].rows.some(r=>r[2]==='Ersatzweg abgelehnt'&&/Mobilnummer passt nicht/.test(r[4])),'Ersatzweg: Grund der Ablehnung steht im Protokoll'); }
 // Abgelaufener Link
 ms.Datenlinks.rows.forEach((r,ix)=>{ if(ix) r[3]=Date.now()-1000; });
 ok(!!post(mc,{action:'mdLaden',t:T1}).error&&!!post(mc,{action:'mdSpeichern',t:T1,ich:{ort:'X'}}).error&&M[1][col('Ort')]==='Auerbach','abgelaufener Link gilt nicht mehr');

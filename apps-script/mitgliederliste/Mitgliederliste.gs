@@ -4442,6 +4442,25 @@ function mdAnfrage(d) {
   return { error: 'Die Angaben passen nicht zu unseren Daten. Bitte prüfe Schreibweise, Geburtsdatum und E-Mail-Adresse. Wenn Du eine neue E-Mail-Adresse hast, nutze „Ich komme nicht mehr an meine E-Mail-Adresse“.' };
 }
 
+// Vergleicht eine eingegebene Nummer grosszuegig mit dem Eintrag in der Liste: dort fehlt
+// manchmal die fuehrende 0 oder es steht eine Laendervorwahl davor, teils stehen auch
+// zwei Nummern in einer Zelle. Es genuegt, wenn die Nummern am Ende uebereinstimmen
+// (mindestens 7 Ziffern).
+function mdTelGleich(eingabe, zelle) {
+  var ziffern = function(v) { return String(v === null || v === undefined ? '' : v).replace(/\(0\)/g, '').replace(/\D/g, '').replace(/^0+/, ''); };
+  var a = ziffern(eingabe);
+  if (a.length < 7) return false;
+  var roh = String(zelle === null || zelle === undefined ? '' : zelle);
+  var teile = [roh].concat(roh.split(/[,;|\n]|\s\/\s|\boder\b|\bund\b/i));
+  for (var t = 0; t < teile.length; t++) {
+    var b = ziffern(teile[t]);
+    if (b.length < 7) continue;
+    var kurz = a.length <= b.length ? a : b, lang = a.length <= b.length ? b : a;
+    if (lang.slice(-kurz.length) === kurz) return true;
+  }
+  return false;
+}
+
 // Ersatzweg ohne E-Mail: Mobilnummer + letzte 4 Stellen der IBAN
 function mdDirekt(d) {
   var p = mdPerson(d);
@@ -4453,11 +4472,18 @@ function mdDirekt(d) {
   var i = mdIndex(k, p.key);
   if (i >= 0) {
     var h = mdHaupt(k, i);
-    var tel = dienstNormTel(mdWert(k, i, 'Telefon Mobil')) || dienstNormTel(mdWert(k, h, 'Telefon Mobil'));
+    var telEigen = mdWert(k, i, 'Telefon Mobil'), telHaupt = mdWert(k, h, 'Telefon Mobil');
+    var telOk = mdTelGleich(d.mobil, telEigen) || (h !== i && mdTelGleich(d.mobil, telHaupt));
     var iban = mdIbanSauber(k.liste[i].iban) || mdIbanSauber(k.liste[h].iban);
-    if (tel && tel === mobil && iban.length >= 8 && iban.slice(-4) === iban4) {
+    var ibanOk = iban.length >= 8 && iban.slice(-4) === iban4;
+    if (telOk && ibanOk) {
       return { ok: true, t: mdTokenAnlegen('zugang', p.key, MD_GUELTIG_MIN, { weg: 'Mobilnummer + IBAN-Endziffern' }) };
     }
+    // Fuer den Vorstand festhalten, woran es lag – die Person selbst erfaehrt das nicht
+    var grund = [];
+    if (!telOk) grund.push(!telEigen && !telHaupt ? 'keine Mobilnummer hinterlegt' : 'Mobilnummer passt nicht');
+    if (!ibanOk) grund.push(iban.length < 8 ? 'keine IBAN hinterlegt' : 'IBAN-Endziffern passen nicht');
+    try { mdTab(MD_LOG_TAB, MD_LOG_HEADERS).appendRow([new Date(), sheetSafe(mdName(k, i)), 'Ersatzweg abgelehnt', '', grund.join(', '), 'Mobilnummer + IBAN-Endziffern']); } catch (eLog) {}
   }
   return { error: 'Die Angaben passen nicht zu unseren Daten. Bitte prüfe sie oder melde Dich beim Vorstand: ' + VEREIN_EMAIL_FALLBACK };
 }
