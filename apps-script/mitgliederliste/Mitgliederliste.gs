@@ -225,6 +225,13 @@ function doPost(e) {
     if (action === 'dienstInfo') return jsonResponse(helferDienstInfo(body.c));
     if (action === 'dienstAustragen') return jsonResponse(helferDienstAustragen(body.c));
 
+    // Oeffentlich: Mitglieder aendern ihre eigenen Daten (Zugang per Link)
+    if (action === 'mdAnfrage') return jsonResponse(mdAnfrage(body));
+    if (action === 'mdDirekt') return jsonResponse(mdDirekt(body));
+    if (action === 'mdLaden') return jsonResponse(mdLaden(body.t));
+    if (action === 'mdSpeichern') return jsonResponse(mdSpeichern(body));
+    if (action === 'mdEmailBestaetigen') return jsonResponse(mdEmailBestaetigen(body.t));
+
     // iPad in der Halle: Dienste von heute ansehen und mit Unterschrift abhaken
     if (action === 'quittListe') return jsonResponse(quittListe());
     if (action === 'quittieren') return jsonResponse(quittieren(body.id, body.unterschrift));
@@ -4232,4 +4239,562 @@ function ghDatei(d) {
   if (code === 403 || code === 404) return { error: 'Der hinterlegte GitHub-Zugang darf diese Website nicht ändern.', keinToken: true };
   if (code === 409 || code === 422) return { error: 'Die Datei wurde zwischenzeitlich geändert. Bitte Seite neu laden und noch einmal versuchen.' };
   return { error: 'GitHub-Fehler ' + code + (antwort.message ? ': ' + antwort.message : '') };
+}
+
+
+// ═══════════════════════════════════════════════════
+// MEINE DATEN: Mitglieder aendern ihre Daten selbst
+// ═══════════════════════════════════════════════════
+// Zugang: Name + Geburtsdatum + hinterlegte E-Mail → Link per Mail (60 Min.).
+// Ersatzweg ohne E-Mail: Name + Geburtsdatum + Mobilnummer + letzte 4 Stellen
+// der IBAN. Aenderungen stehen sofort in der Liste; Vorstand und Mitglied
+// bekommen eine Mail. Eine neue E-Mail-Adresse gilt erst nach Bestaetigung.
+
+var MD_TAB = 'Datenlinks';
+var MD_HEADERS = ['Token', 'Art', 'Mitglied', 'Ablauf', 'Daten', 'Erstellt'];
+var MD_LOG_TAB = 'Datenänderungen';
+var MD_LOG_HEADERS = ['Datum', 'Mitglied', 'Feld', 'Alt', 'Neu', 'Zugang'];
+var MD_SEITE = 'https://zugzwang-auerbach.de/meine-daten.html';
+var MD_GUELTIG_MIN = 60;
+var MD_EMAIL_GUELTIG_STD = 48;
+var MD_MAX_VERSUCHE = 5;      // Anfragen je Person und Stunde
+var MD_MAX_NEUE = 5;          // neue Familienmitglieder je Speichern
+var MD_FEHLER_LINK = 'Der Link ist abgelaufen oder ungültig. Bitte fordere einen neuen an.';
+
+function mdHash(t) {
+  var b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(t), Utilities.Charset.UTF_8);
+  return b.map(function(x) { return ('0' + (x & 255).toString(16)).slice(-2); }).join('');
+}
+
+function mdTab(name, headers) {
+  var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  var sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function mdTabRows(sheet, breite) {
+  var last = sheet.getLastRow();
+  return last < 2 ? [] : sheet.getRange(2, 1, last - 1, breite).getValues();
+}
+
+// Hoechstens MD_MAX_VERSUCHE Anfragen je Person und Stunde
+function mdBremse(schluessel) {
+  var cache = CacheService.getScriptCache();
+  var key = 'md_' + mdHash(schluessel).slice(0, 24);
+  var n = parseInt(cache.get(key) || '0', 10) || 0;
+  if (n >= MD_MAX_VERSUCHE) return false;
+  cache.put(key, String(n + 1), 3600);
+  return true;
+}
+
+function mdText(v, max) {
+  if (typeof v !== 'string') return null;
+  var t = v.replace(/\s+/g, ' ').trim();
+  return t.length > (max || 100) ? null : t;
+}
+
+function mdIbanSauber(v) {
+  return String(v === null || v === undefined ? '' : v).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+}
+
+// IBAN mit Pruefziffer (Modulo 97)
+function mdIbanOk(iban) {
+  var s = mdIbanSauber(iban);
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(s)) return false;
+  if (s.indexOf('DE') === 0 && s.length !== 22) return false;
+  var um = s.slice(4) + s.slice(0, 4);
+  var rest = 0;
+  for (var i = 0; i < um.length; i++) {
+    var c = um.charCodeAt(i);
+    var teil = c >= 65 ? String(c - 55) : um.charAt(i);
+    for (var j = 0; j < teil.length; j++) rest = (rest * 10 + parseInt(teil.charAt(j), 10)) % 97;
+  }
+  return rest === 1;
+}
+
+function mdIbanMaske(iban) {
+  var s = mdIbanSauber(iban);
+  return s.length < 8 ? '' : s.slice(0, 2) + '•• •••• ' + s.slice(-4);
+}
+
+// Mitgliederliste samt Familienzuordnung laden
+function mdKontext() {
+  var liste = ersatzLadeMitglieder();
+  var sheet = dienstMitgliederSheet();
+  var lastCol = sheet.getLastColumn();
+  var headers = lastCol > 0 ? sheet.getRange(1, 1, 1, lastCol).getValues()[0] : [];
+  var colIdx = {};
+  headers.forEach(function(h, i) { colIdx[String(h).trim()] = i; });
+  return { sheet: sheet, colIdx: colIdx, breite: lastCol, liste: liste, hauptVon: ersatzZuordnung(liste).hauptVon, zeilen: {} };
+}
+
+function mdWert(k, i, spalte) {
+  var row = k.liste[i].row;
+  if (!k.zeilen[row]) k.zeilen[row] = k.sheet.getRange(row, 1, 1, k.breite).getValues()[0];
+  if (k.colIdx[spalte] === undefined) return '';
+  var v = k.zeilen[row][k.colIdx[spalte]];
+  if (spalte === 'Geburtsdatum') return dienstDatumDE(v);
+  return String(v === null || v === undefined ? '' : v).trim();
+}
+
+function mdIndex(k, key) {
+  var treffer = -1;
+  for (var i = 0; i < k.liste.length; i++) {
+    if (k.liste[i].key === key) { if (treffer >= 0) return -1; treffer = i; }
+  }
+  return treffer;
+}
+
+function mdHaupt(k, i) {
+  return k.hauptVon[i] !== undefined ? k.hauptVon[i] : i;
+}
+
+function mdFamilie(k, i) {
+  var out = [];
+  for (var j = 0; j < k.liste.length; j++) if (j !== i && k.hauptVon[j] === i) out.push(j);
+  return out;
+}
+
+function mdGekuendigt(status) {
+  return /gek(ü|ue|u)ndigt|ausgetreten/i.test(String(status || ''));
+}
+
+function mdName(k, i) {
+  return (k.liste[i].vorname + ' ' + k.liste[i].nachname).trim();
+}
+
+// ── Zugangs-Links ──
+
+function mdAufraeumen(sheet) {
+  var rows = mdTabRows(sheet, MD_HEADERS.length);
+  var jetzt = Date.now();
+  for (var r = rows.length - 1; r >= 0; r--) {
+    if (!(Number(rows[r][3]) > jetzt)) sheet.deleteRow(r + 2);
+  }
+}
+
+function mdTokenAnlegen(art, key, minuten, daten) {
+  var sheet = mdTab(MD_TAB, MD_HEADERS);
+  mdAufraeumen(sheet);
+  var token = rsvpNewToken();
+  sheet.appendRow(['h' + mdHash(token), art, key, Date.now() + minuten * 60000, JSON.stringify(daten || {}), new Date()]);
+  return token;
+}
+
+function mdTokenFinde(token, art) {
+  if (!rsvpValidToken(token)) return null;
+  var sheet = mdTab(MD_TAB, MD_HEADERS);
+  var rows = mdTabRows(sheet, MD_HEADERS.length);
+  var h = 'h' + mdHash(token);
+  for (var r = 0; r < rows.length; r++) {
+    if (String(rows[r][0]) !== h || String(rows[r][1]) !== art) continue;
+    if (!(Number(rows[r][3]) > Date.now())) return null;
+    var daten = {};
+    try { daten = JSON.parse(String(rows[r][4]) || '{}'); } catch (e) {}
+    return { sheet: sheet, row: r + 2, key: String(rows[r][2]), daten: daten };
+  }
+  return null;
+}
+
+// Nach einer Namensaenderung zeigen offene Links auf den neuen Schluessel
+function mdTokenUmschluesseln(alt, neu) {
+  var sheet = mdTab(MD_TAB, MD_HEADERS);
+  var rows = mdTabRows(sheet, MD_HEADERS.length);
+  for (var r = 0; r < rows.length; r++) {
+    if (String(rows[r][2]) === alt) sheet.getRange(r + 2, 3).setValue(neu);
+  }
+}
+
+function mdPerson(d) {
+  var vor = mdText(d && d.vorname), nach = mdText(d && d.nachname);
+  var geb = dienstDatumDE(d && d.geburtsdatum);
+  if (!vor || !nach || !geb) return null;
+  return { vorname: vor, nachname: nach, key: dienstMitgliedKey(nach, vor, geb) };
+}
+
+// Link per Mail an die hinterlegte Adresse. Die Antwort verraet nicht, ob es geklappt hat.
+function mdAnfrage(d) {
+  var p = mdPerson(d);
+  var email = mdText(d && d.email, 200);
+  if (!p || !email || !maIsEmail(email)) return { error: 'Bitte fülle alle Felder aus.' };
+  if (!mdBremse('a|' + p.key)) return { error: 'Zu viele Anfragen. Bitte versuche es in einer Stunde noch einmal.' };
+  var k = mdKontext();
+  var i = mdIndex(k, p.key);
+  if (i >= 0) {
+    var ziel = k.liste[i].email || k.liste[mdHaupt(k, i)].email;
+    if (maIsEmail(ziel) && dienstNorm(ziel) === dienstNorm(email)) {
+      var token = mdTokenAnlegen('zugang', p.key, MD_GUELTIG_MIN, { weg: 'E-Mail-Link' });
+      helferMail(ziel, 'Dein Link zu Deinen Mitgliedsdaten',
+        'Hallo ' + k.liste[i].vorname + ',\n\n' +
+        'über diesen Link kannst Du Deine Mitgliedsdaten ansehen und ändern:\n\n' +
+        MD_SEITE + '?t=' + token + '\n\n' +
+        'Der Link gilt ' + MD_GUELTIG_MIN + ' Minuten. Wenn Du ihn nicht angefordert hast, kannst Du diese Mail einfach ignorieren – ohne den Link ändert sich nichts.');
+    }
+  }
+  return { ok: true };
+}
+
+// Ersatzweg ohne E-Mail: Mobilnummer + letzte 4 Stellen der IBAN
+function mdDirekt(d) {
+  var p = mdPerson(d);
+  var mobil = dienstNormTel(d && d.mobil);
+  var iban4 = mdIbanSauber(d && d.iban4);
+  if (!p || !mobil || !/^[A-Z0-9]{4}$/.test(iban4)) return { error: 'Bitte fülle alle Felder aus.' };
+  if (!mdBremse('d|' + p.key)) return { error: 'Zu viele Versuche. Bitte versuche es in einer Stunde noch einmal oder melde Dich beim Vorstand.' };
+  var k = mdKontext();
+  var i = mdIndex(k, p.key);
+  if (i >= 0) {
+    var h = mdHaupt(k, i);
+    var tel = dienstNormTel(mdWert(k, i, 'Telefon Mobil')) || dienstNormTel(mdWert(k, h, 'Telefon Mobil'));
+    var iban = mdIbanSauber(k.liste[i].iban) || mdIbanSauber(k.liste[h].iban);
+    if (tel && tel === mobil && iban.length >= 8 && iban.slice(-4) === iban4) {
+      return { ok: true, t: mdTokenAnlegen('zugang', p.key, MD_GUELTIG_MIN, { weg: 'Mobilnummer + IBAN-Endziffern' }) };
+    }
+  }
+  return { error: 'Die Angaben passen nicht zu unseren Daten. Bitte prüfe sie oder melde Dich beim Vorstand: ' + VEREIN_EMAIL_FALLBACK };
+}
+
+// ── Daten anzeigen ──
+
+function mdAnsicht(k, i) {
+  var istHaupt = k.hauptVon[i] === undefined;
+  var out = {
+    ok: true,
+    istHaupt: istHaupt,
+    ich: {
+      vorname: k.liste[i].vorname, nachname: k.liste[i].nachname,
+      geburtsdatum: mdWert(k, i, 'Geburtsdatum'),
+      strasse: mdWert(k, i, 'Adresse'), plz: mdWert(k, i, 'PLZ'), ort: mdWert(k, i, 'Ort'),
+      email: mdWert(k, i, 'E-Mail'), telefon: mdWert(k, i, 'Telefon Mobil'),
+      mitgliedschaft: mdWert(k, i, 'Status')
+    },
+    familie: [],
+    darfHinzufuegen: istHaupt && !mdGekuendigt(k.liste[i].status)
+  };
+  if (istHaupt) {
+    out.bank = { iban: mdIbanMaske(k.liste[i].iban), kontoinhaber: k.liste[i].kontoinhaber };
+    mdFamilie(k, i).forEach(function(j) {
+      out.familie.push({
+        id: k.liste[j].key, vorname: k.liste[j].vorname, nachname: k.liste[j].nachname,
+        geburtsdatum: mdWert(k, j, 'Geburtsdatum'),
+        email: mdWert(k, j, 'E-Mail'), telefon: mdWert(k, j, 'Telefon Mobil')
+      });
+    });
+  } else {
+    out.hauptName = mdName(k, k.hauptVon[i]);
+  }
+  return out;
+}
+
+function mdLaden(t) {
+  var tok = mdTokenFinde(t, 'zugang');
+  if (!tok) return { error: MD_FEHLER_LINK };
+  var k = mdKontext();
+  var i = mdIndex(k, tok.key);
+  if (i < 0) return { error: MD_FEHLER_LINK };
+  return mdAnsicht(k, i);
+}
+
+// ── Daten speichern ──
+
+var MD_FELDER = [
+  { feld: 'vorname', spalte: 'Vorname', name: 'Vorname', pflicht: true },
+  { feld: 'nachname', spalte: 'Nachname', name: 'Nachname', pflicht: true },
+  { feld: 'strasse', spalte: 'Adresse', name: 'Straße', pflicht: true, nurIch: true },
+  { feld: 'plz', spalte: 'PLZ', name: 'PLZ', pflicht: true, nurIch: true, muster: /^\d{4,5}$/ },
+  { feld: 'ort', spalte: 'Ort', name: 'Ort', pflicht: true, nurIch: true },
+  { feld: 'telefon', spalte: 'Telefon Mobil', name: 'Telefon', muster: /^[+0-9 ()\/-]{0,30}$/ }
+];
+
+// Vergleicht die Eingaben einer Person mit der Liste und sammelt die Aenderungen.
+function mdSammle(k, i, eingabe, nurEigene, aend) {
+  for (var f = 0; f < MD_FELDER.length; f++) {
+    var F = MD_FELDER[f];
+    if (F.nurIch && !nurEigene) continue;
+    if (eingabe[F.feld] === undefined) continue;
+    var neu = mdText(eingabe[F.feld]);
+    var alt = mdWert(k, i, F.spalte);
+    if (neu === null) return F.name + ': Eingabe ungültig.';
+    if (neu === alt) continue;
+    if (F.pflicht && !neu) return F.name + ' darf nicht leer sein.';
+    if (F.muster && !F.muster.test(neu)) return F.name + ': Eingabe ungültig.';
+    aend.push({ i: i, spalte: F.spalte, feld: F.name, alt: alt, neu: neu });
+  }
+  return '';
+}
+
+function mdSpeichern(d) {
+  var tok = mdTokenFinde(d && d.t, 'zugang');
+  if (!tok) return { error: MD_FEHLER_LINK };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    return mdSpeichernGesperrt(d, tok);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function mdSpeichernGesperrt(d, tok) {
+  var k = mdKontext();
+  var i = mdIndex(k, tok.key);
+  if (i < 0) return { error: MD_FEHLER_LINK };
+  var istHaupt = k.hauptVon[i] === undefined;
+  var ich = (d.ich && typeof d.ich === 'object') ? d.ich : {};
+  var aend = [];
+  var fehler = mdSammle(k, i, ich, true, aend);
+  if (fehler) return { error: fehler };
+  var familie = mdFamilie(k, i);
+
+  // Zieht das Hauptmitglied um, ziehen Angehoerige mit derselben Adresse mit
+  if (istHaupt) {
+    ['Adresse', 'PLZ', 'Ort'].forEach(function(sp) {
+      var a = aend.filter(function(x) { return x.i === i && x.spalte === sp; })[0];
+      if (!a) return;
+      familie.forEach(function(j) {
+        var alt = mdWert(k, j, sp);
+        if (dienstNorm(alt) === dienstNorm(a.alt)) aend.push({ i: j, spalte: sp, feld: a.feld, alt: alt, neu: a.neu });
+      });
+    });
+  }
+
+  // Angehoerige (nur das Hauptmitglied)
+  var fam = Array.isArray(d.familie) ? d.familie : [];
+  if (fam.length && !istHaupt) return { error: 'Familiendaten kann nur das Hauptmitglied ändern.' };
+  if (fam.length > 30) return { error: 'Ungültige Anfrage' };
+  for (var a = 0; a < fam.length; a++) {
+    var e = fam[a] || {};
+    var j = mdIndex(k, String(e.id || ''));
+    if (j < 0 || familie.indexOf(j) < 0) return { error: 'Familienmitglied nicht gefunden. Bitte lade die Seite neu.' };
+    fehler = mdSammle(k, j, e, false, aend);
+    if (fehler) return { error: mdName(k, j) + ' – ' + fehler };
+    if (e.email !== undefined) {
+      var fe = mdText(e.email, 200), feAlt = mdWert(k, j, 'E-Mail');
+      if (fe === null || (fe && !maIsEmail(fe))) return { error: mdName(k, j) + ' – E-Mail-Adresse ungültig.' };
+      if (fe !== feAlt) aend.push({ i: j, spalte: 'E-Mail', feld: 'E-Mail', alt: feAlt, neu: fe });
+    }
+  }
+
+  // Bankverbindung (nur das Hauptmitglied)
+  var ibanNeu = mdIbanSauber(d.iban);
+  var inhaberNeu = d.kontoinhaber === undefined ? undefined : mdText(d.kontoinhaber);
+  var bankGeaendert = false;
+  if (ibanNeu || (inhaberNeu !== undefined && inhaberNeu !== k.liste[i].kontoinhaber)) {
+    if (!istHaupt) return { error: 'Die Bankverbindung kann nur das Hauptmitglied ändern.' };
+    if (inhaberNeu === null) return { error: 'Kontoinhaber: Eingabe ungültig.' };
+    if (ibanNeu && !mdIbanOk(ibanNeu)) return { error: 'Die IBAN ist ungültig. Bitte prüfe sie.' };
+    var inhaber = inhaberNeu === undefined ? k.liste[i].kontoinhaber : inhaberNeu;
+    if (!inhaber) return { error: 'Bitte gib den Kontoinhaber an.' };
+    var ibanAlt = mdIbanSauber(k.liste[i].iban);
+    if (ibanNeu && ibanNeu !== ibanAlt) {
+      if (d.sepaOk !== true) return { error: 'Bitte bestätige das SEPA-Lastschriftmandat für das neue Konto.' };
+      aend.push({ i: i, spalte: 'IBAN', feld: 'IBAN', alt: ibanAlt, neu: ibanNeu, maske: true });
+      if (k.colIdx['BIC'] !== undefined && mdWert(k, i, 'BIC')) aend.push({ i: i, spalte: 'BIC', feld: 'BIC', alt: mdWert(k, i, 'BIC'), neu: '', still: true });
+      aend.push({ i: i, spalte: 'SEPA-Lastschrift erlauben', feld: 'SEPA', alt: mdWert(k, i, 'SEPA-Lastschrift erlauben'), neu: 'Ja', still: true });
+      aend.push({ i: i, spalte: 'Mandat Unterschriftsdatum', feld: 'Mandat bestätigt am', alt: k.liste[i].mandatDatum, neu: maTodayDe(), still: true });
+      bankGeaendert = true;
+    }
+    if (inhaber !== k.liste[i].kontoinhaber) aend.push({ i: i, spalte: 'Kontoinhaber', feld: 'Kontoinhaber', alt: k.liste[i].kontoinhaber, neu: inhaber });
+  }
+  aend = aend.filter(function(x) { return k.colIdx[x.spalte] !== undefined && x.alt !== x.neu; });
+
+  // Neue Familienmitglieder (nur das Hauptmitglied)
+  var neu = Array.isArray(d.neu) ? d.neu : [];
+  var neue = [];
+  if (neu.length) {
+    if (!istHaupt) return { error: 'Familienmitglieder kann nur das Hauptmitglied hinzufügen.' };
+    if (mdGekuendigt(k.liste[i].status)) return { error: 'Für eine gekündigte Mitgliedschaft können keine Mitglieder hinzugefügt werden.' };
+    if (neu.length > MD_MAX_NEUE) return { error: 'Bitte höchstens ' + MD_MAX_NEUE + ' Familienmitglieder auf einmal hinzufügen.' };
+    if (d.zustimmung !== true) return { error: 'Bitte bestätige Satzung, Beitragsordnung und Datenschutzhinweise für die neuen Mitglieder.' };
+    var gesehen = {};
+    for (var n = 0; n < neu.length; n++) {
+      var nv = mdText(neu[n] && neu[n].vorname), nn = mdText(neu[n] && neu[n].nachname);
+      var ng = String((neu[n] && neu[n].geburtsdatum) || '');
+      var gd = /^\d{4}-\d{2}-\d{2}$/.test(ng) ? dienstDatumObj(ng) : null;
+      if (!nv || !nn || !gd || gd.getTime() > Date.now() || gd.getFullYear() < 1900) return { error: 'Bitte prüfe die Angaben beim neuen Familienmitglied ' + (n + 1) + '.' };
+      var nk = dienstMitgliedKey(nn, nv, ng);
+      if (gesehen[nk] || k.liste.some(function(m) { return m.key === nk; })) return { error: nv + ' ' + nn + ' steht bereits in der Mitgliederliste.' };
+      gesehen[nk] = true;
+      neue.push({ vorname: nv, nachname: nn, geburtsdatum: maToDe(ng) });
+    }
+  }
+
+  // Neue eigene E-Mail-Adresse: gilt erst nach Bestaetigung ueber die neue Adresse
+  var emailOffen = '';
+  if (ich.email !== undefined) {
+    var em = mdText(ich.email, 200);
+    if (!em || !maIsEmail(em)) return { error: 'Bitte gib eine gültige E-Mail-Adresse an.' };
+    if (dienstNorm(em) !== dienstNorm(mdWert(k, i, 'E-Mail'))) emailOffen = em;
+  }
+
+  if (!aend.length && !neue.length && !emailOffen) return { ok: true, geaendert: 0, daten: mdAnsicht(k, i) };
+
+  // ── ab hier wird geschrieben ──
+  var S = sheetSafe;
+  var zielAlt = k.liste[i].email || k.liste[mdHaupt(k, i)].email;
+  var wer = mdName(k, i);
+  var namenAlt = {};
+  aend.forEach(function(x) {
+    if (x.spalte === 'Vorname' || x.spalte === 'Nachname') {
+      namenAlt[x.i] = namenAlt[x.i] || { vorname: k.liste[x.i].vorname, nachname: k.liste[x.i].nachname, key: k.liste[x.i].key };
+    }
+    k.sheet.getRange(k.liste[x.i].row, k.colIdx[x.spalte] + 1).setValue(S(x.neu));
+    x.wer = mdName(k, x.i);
+  });
+
+  // Namensaenderung: Schluessel in Diensten, Verweise der Familie und offene Links nachziehen
+  Object.keys(namenAlt).forEach(function(idx) {
+    var m = k.liste[idx], alt = namenAlt[idx];
+    aend.forEach(function(x) {
+      if (String(x.i) !== String(idx)) return;
+      if (x.spalte === 'Vorname') m.vorname = x.neu;
+      if (x.spalte === 'Nachname') m.nachname = x.neu;
+    });
+    var neuKey = dienstMitgliedKey(m.nachname, m.vorname, mdWert(k, idx, 'Geburtsdatum'));
+    m.key = neuKey;
+    mdNameNachziehen(k, Number(idx), alt, neuKey);
+    mdTokenUmschluesseln(alt.key, neuKey);
+  });
+
+  // Neue Familienmitglieder anhaengen (Spaltenfolge wie im Mitgliedsantrag)
+  var heute = maTodayDe();
+  var verweis = k.liste[i].mandatsref || mdName(k, i);
+  var adresse = function(sp) { var a = aend.filter(function(x) { return x.i === i && x.spalte === sp; })[0]; return a ? a.neu : mdWert(k, i, sp); };
+  var statusNeu = /famil/i.test(k.liste[i].status) ? k.liste[i].status : 'Familie';
+  neue.forEach(function(m) {
+    k.sheet.appendRow([
+      S(m.nachname), S(m.vorname), S(adresse('Ort')), S(k.liste[i].email), m.geburtsdatum,
+      '', S(statusNeu), heute,
+      S(verweis), S(adresse('Adresse')), S(adresse('PLZ')), '',
+      'Über „Meine Daten“ hinzugefügt am ' + heute, '', '', '',
+      '', '', 'Erst-Lastschrift', '', ''
+    ]);
+  });
+
+  var emailToken = '';
+  if (emailOffen) emailToken = mdTokenAnlegen('email', k.liste[i].key, MD_EMAIL_GUELTIG_STD * 60, { neu: emailOffen, weg: tok.daten.weg || '' });
+
+  // Protokoll (IBAN nur verkuerzt)
+  var zeigen = function(x, v) { return x.maske ? mdIbanMaske(v) : v; };
+  var log = mdTab(MD_LOG_TAB, MD_LOG_HEADERS);
+  var jetzt = new Date();
+  aend.forEach(function(x) { log.appendRow([jetzt, S(x.wer), x.feld, S(zeigen(x, x.alt)), S(zeigen(x, x.neu)), tok.daten.weg || '']); });
+  neue.forEach(function(m) { log.appendRow([jetzt, S(m.vorname + ' ' + m.nachname), 'Neues Familienmitglied', '', S('geb. ' + m.geburtsdatum + ', Familie ' + wer), tok.daten.weg || '']); });
+  try { if (neue.length || Object.keys(namenAlt).length) ersatzSchreibeFamilien(); } catch (eFam) { console.error('Familien-Spalte: ' + eFam); }
+  SpreadsheetApp.flush();
+
+  // Mails: Bestaetigung an die bisherige Adresse, Info an den Vorstand, Link an die neue Adresse
+  var zeilen = [];
+  aend.forEach(function(x) {
+    if (x.still) return;
+    zeilen.push('• ' + (x.i === i ? '' : x.wer + ' – ') + x.feld + ': ' + (zeigen(x, x.alt) || '(leer)') + ' → ' + (zeigen(x, x.neu) || '(leer)'));
+  });
+  neue.forEach(function(m) { zeilen.push('• Neues Familienmitglied: ' + m.vorname + ' ' + m.nachname + ' (geb. ' + m.geburtsdatum + ')'); });
+  if (emailOffen) zeilen.push('• E-Mail: neue Adresse ' + emailOffen + ' – gilt erst, wenn sie über den Link in der Mail an diese Adresse bestätigt wurde');
+  try {
+    if (emailOffen) {
+      helferMail(emailOffen, 'Bitte bestätige Deine neue E-Mail-Adresse',
+        'Hallo ' + k.liste[i].vorname + ',\n\n' +
+        'Du möchtest diese Adresse als neue E-Mail-Adresse für Deine Mitgliedschaft beim Boulderverein Zugzwang hinterlegen. Bitte bestätige das über diesen Link:\n\n' +
+        MD_SEITE + '?e=' + emailToken + '\n\n' +
+        'Der Link gilt ' + MD_EMAIL_GUELTIG_STD + ' Stunden. Wenn Du das nicht warst, kannst Du diese Mail einfach ignorieren – dann bleibt alles, wie es ist.');
+    }
+    if (maIsEmail(zielAlt)) {
+      helferMail(zielAlt, 'Deine Mitgliedsdaten wurden geändert',
+        'Hallo ' + k.liste[i].vorname + ',\n\n' +
+        'danke, dass Du Deine Daten aktuell hältst! Folgendes haben wir gerade übernommen:\n\n' + zeilen.join('\n') + '\n\n' +
+        (bankGeaendert ? 'Der Mitgliedsbeitrag wird künftig von dem neuen Konto eingezogen.\n\n' : '') +
+        (neue.length ? 'Schön, dass Eure Familie bei uns wächst – herzlich willkommen!\n\n' : '') +
+        'Falls Du diese Änderung nicht selbst vorgenommen hast, melde Dich bitte gleich bei uns: ' + VEREIN_EMAIL_FALLBACK);
+    }
+    mdVorstandMail('Mitgliedsdaten geändert: ' + wer,
+      wer + ' hat über „Meine Daten“ Folgendes geändert (bereits in der Mitgliederliste):\n\n' + zeilen.join('\n') + '\n\n' +
+      'Zugang: ' + (tok.daten.weg || '–') + '\n' +
+      (bankGeaendert ? 'Neue Bankverbindung: SEPA-Mandat online bestätigt am ' + heute + '. Die vollständige IBAN steht in der Mitgliederliste.\n' : '') +
+      (neue.length ? 'Neue Familienmitglieder: bitte Beitragskategorie und Lastschrift des Hauptmitglieds prüfen (Status der neuen Zeilen: ' + statusNeu + ').\n' : ''));
+  } catch (eMail) {
+    console.error('Meine Daten: Mail fehlgeschlagen: ' + eMail);
+  }
+
+  var k2 = mdKontext();
+  var i2 = mdIndex(k2, k.liste[i].key);
+  return { ok: true, geaendert: zeilen.length, emailOffen: emailOffen, daten: i2 >= 0 ? mdAnsicht(k2, i2) : null };
+}
+
+// Nach einer Namensaenderung: Dienste-Protokoll und Namens-Verweise der Angehoerigen anpassen
+function mdNameNachziehen(k, i, alt, neuKey) {
+  var m = k.liste[i];
+  var dsheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(DIENSTE_TAB);
+  if (dsheet && dsheet.getLastRow() > 1) {
+    var rows = dsheet.getRange(2, 5, dsheet.getLastRow() - 1, 3).getValues();
+    for (var r = 0; r < rows.length; r++) {
+      if (String(rows[r][0]) === alt.key) dsheet.getRange(r + 2, 5, 1, 3).setValues([[neuKey, sheetSafe(m.nachname), sheetSafe(m.vorname)]]);
+    }
+  }
+  if (k.colIdx['Zahlungspflichtiges Mitglied'] === undefined) return;
+  var a1 = dienstNorm(alt.vorname + alt.nachname), a2 = dienstNorm(alt.nachname + alt.vorname);
+  for (var j = 0; j < k.liste.length; j++) {
+    if (k.hauptVon[j] !== i) continue;
+    var v = dienstNorm(k.liste[j].verweis);
+    if (v !== a1 && v !== a2) continue;
+    k.sheet.getRange(k.liste[j].row, k.colIdx['Zahlungspflichtiges Mitglied'] + 1).setValue(sheetSafe(m.mandatsref || (m.vorname + ' ' + m.nachname)));
+  }
+}
+
+function mdVorstandMail(betreff, text) {
+  if (getConfigValue('notify_datenaenderung_aktiv') === 'nein') return;
+  var an = getConfigValue('notify_datenaenderung_email') || getConfigValue('notify_mitgliedsantrag_email') || VEREIN_EMAIL_FALLBACK;
+  MailApp.sendEmail({ to: an, subject: betreff, body: text, name: 'Zugzwang Website' });
+}
+
+// Neue E-Mail-Adresse ueber den Link aus der Mail an die neue Adresse bestaetigen
+function mdEmailBestaetigen(t) {
+  var fehler = 'Der Link ist abgelaufen oder wurde schon benutzt.';
+  var tok = mdTokenFinde(t, 'email');
+  if (!tok || !maIsEmail(tok.daten.neu)) return { error: fehler };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var k = mdKontext();
+    var i = mdIndex(k, tok.key);
+    if (i < 0 || k.colIdx['E-Mail'] === undefined) return { error: fehler };
+    var neu = tok.daten.neu, alt = mdWert(k, i, 'E-Mail');
+    var wer = mdName(k, i);
+    var log = mdTab(MD_LOG_TAB, MD_LOG_HEADERS);
+    var betroffen = [i];
+    // Angehoerige, die bisher die Adresse des Hauptmitglieds hatten, bekommen die neue
+    if (k.hauptVon[i] === undefined && alt) {
+      mdFamilie(k, i).forEach(function(j) { if (dienstNorm(mdWert(k, j, 'E-Mail')) === dienstNorm(alt)) betroffen.push(j); });
+    }
+    betroffen.forEach(function(j) {
+      k.sheet.getRange(k.liste[j].row, k.colIdx['E-Mail'] + 1).setValue(sheetSafe(neu));
+      log.appendRow([new Date(), sheetSafe(mdName(k, j)), 'E-Mail', sheetSafe(alt), sheetSafe(neu), tok.daten.weg || '']);
+    });
+    tok.sheet.deleteRow(tok.row);
+    SpreadsheetApp.flush();
+    try {
+      if (maIsEmail(alt) && dienstNorm(alt) !== dienstNorm(neu)) {
+        helferMail(alt, 'Deine E-Mail-Adresse wurde geändert',
+          'Hallo ' + k.liste[i].vorname + ',\n\n' +
+          'für Deine Mitgliedschaft ist jetzt eine neue E-Mail-Adresse hinterlegt: ' + neu + '\n' +
+          'An diese alte Adresse schreiben wir Dir künftig nicht mehr.\n\n' +
+          'Falls Du das nicht selbst geändert hast, melde Dich bitte gleich bei uns: ' + VEREIN_EMAIL_FALLBACK);
+      }
+      mdVorstandMail('Mitgliedsdaten geändert: ' + wer,
+        wer + ' hat über „Meine Daten“ die E-Mail-Adresse geändert (bereits in der Mitgliederliste):\n\n' +
+        '• E-Mail: ' + (alt || '(leer)') + ' → ' + neu + '\n' +
+        (betroffen.length > 1 ? '• gilt auch für ' + (betroffen.length - 1) + ' Familienmitglied(er) mit derselben bisherigen Adresse\n' : '') +
+        '\nZugang: ' + (tok.daten.weg || '–') + ', neue Adresse per Link bestätigt.');
+    } catch (eMail) {
+      console.error('Meine Daten: Mail fehlgeschlagen: ' + eMail);
+    }
+    return { ok: true, email: neu };
+  } finally {
+    lock.releaseLock();
+  }
 }

@@ -588,4 +588,93 @@ antw={code:409,body:'{}'}; ok(/neu laden/.test(post(gc,{...A,...D}).error),'GitH
 antw={throw:true}; ok(/nicht erreichbar/.test(post(gc,{...A,...D}).error),'GitHub: Netzfehler gemeldet');
 }
 
+// ---- Meine Daten: Mitglieder aendern ihre Daten selbst
+{
+const EH=['Nachname','Vorname','Ort','E-Mail','Geburtsdatum','Mandatsreferenz','Status','Eintritt','Zahlungspflichtiges Mitglied','Adresse','PLZ','Telefon Mobil','Bemerkungen','IBAN','BIC','Kontoinhaber','SEPA-Lastschrift erlauben','Mandat Unterschriftsdatum','Lastschriftart','Chip','ChipNr.','Dienst-Befreiung','Ersatzbeitrag gewählt'];
+const IB1='DE89370400440532013000', IB2='DE02120300000000202051';
+const ms={Mitglieder:mkSheet([EH.slice(),
+  ['Müller','Eva','Auerbach','eva@example.org','03.05.1990','ZZ-2026-0001','Familie','01.02.2026','','Weg 1','91275','0160 1234567','',IB1,'COBADEFFXXX','Eva Müller','Ja','01.02.2026','Erst-Lastschrift','','','',''],
+  ['Müller','Kim','Auerbach','eva@example.org','01.01.2015','','Familie','01.02.2026','Eva Müller','Weg 1','91275','','','','','','','','','','','',''],
+  ['Kern','Karl','Pegnitz','karl@example.org','04.06.1985','ZZ-2026-0002','Erwachsene','01.03.2026','','Berg 2','91257','0170 7654321','','DE02500105170137075030','','Karl Kern','Ja','01.03.2026','','','','','']]),
+  Config:mkSheet([['Key','Value','B'],['notify_datenaenderung_email','vorstand@example.org','']]),
+  Benutzer:mkSheet([['B','A','R','P','E']])};
+const mc=ctx(ms); load(mc,'apps-script/mitgliederliste/Mitgliederliste.gs');
+const K2=(n,v,g)=>vm.runInContext('dienstMitgliedKey',mc)(n,v,g);
+ms.Dienste=mkSheet([['ID','Art','Dienst','Datum','Mitglied','Nachname','Vorname','E-Mail','Status','E','G'],['d1','helferdienst','x',new Date(),K2('Müller','Eva','03.05.1990'),'Müller','Eva','eva@example.org','geleistet','','']]);
+const M=ms.Mitglieder.rows, col=n=>EH.indexOf(n);
+const EVA={vorname:'Eva',nachname:'Müller',geburtsdatum:'1990-05-03'};
+ok(vm.runInContext('mdIbanOk',mc)(IB1)&&vm.runInContext('mdIbanOk',mc)('de02 1203 0000 0000 2020 51')&&!vm.runInContext('mdIbanOk',mc)('DE89370400440532013001')&&!vm.runInContext('mdIbanOk',mc)('DE8937040044053201300'),'IBAN-Pruefziffer');
+let m=post(mc,{action:'mdAnfrage',...EVA,email:'falsch@example.org'});
+ok(m.ok&&mc.mails.length===0&&!ms.Datenlinks,'Anfrage mit falscher E-Mail: gleiche Antwort, keine Mail, kein Link');
+ok(post(mc,{action:'mdAnfrage',vorname:'Eva',nachname:'Müller',geburtsdatum:'1991-05-03',email:'eva@example.org'}).ok&&mc.mails.length===0,'Anfrage mit falschem Geburtsdatum: keine Mail');
+m=post(mc,{action:'mdAnfrage',...EVA,email:' EVA@example.org '});
+const tk=b=>(b.match(/\?[te]=([0-9a-f]{40})/)||[])[1];
+const T1=tk(mc.mails[0].body);
+ok(m.ok&&mc.mails.length===1&&mc.mails[0].to==='eva@example.org'&&!!T1&&/meine-daten\.html\?t=/.test(mc.mails[0].body),'Anfrage: Link per Mail an die hinterlegte Adresse');
+ok(ms.Datenlinks.rows.length===2&&!JSON.stringify(ms.Datenlinks.rows).includes(T1),'Link liegt nur als Hash in der Tabelle');
+ok(!!post(mc,{action:'mdLaden',t:'a'.repeat(40)}).error&&!!post(mc,{action:'mdLaden',t:'x'}).error&&!!post(mc,{action:'mdLaden'}).error,'Laden: ungueltiger Link abgelehnt');
+m=post(mc,{action:'mdLaden',t:T1});
+ok(m.ok&&m.istHaupt&&m.ich.strasse==='Weg 1'&&m.ich.email==='eva@example.org'&&m.familie.length===1&&m.familie[0].vorname==='Kim'&&m.darfHinzufuegen,'Laden: eigene Daten und Familie');
+ok(/3000$/.test(m.bank.iban)&&!JSON.stringify(m).includes(IB1)&&!JSON.stringify(m).includes('Karl'),'Laden: IBAN nur verkuerzt, keine fremden Mitglieder');
+// Adresse aendern
+let n0=mc.mails.length;
+m=post(mc,{action:'mdSpeichern',t:T1,ich:{strasse:'Neue Gasse 5',plz:'91275',ort:'Auerbach',telefon:'0160 1234567'}});
+ok(m.ok&&m.geaendert===2&&M[1][col('Adresse')]==='Neue Gasse 5'&&M[2][col('Adresse')]==='Neue Gasse 5'&&M[3][col('Adresse')]==='Berg 2','Adresse geaendert, Angehoerige mit gleicher Adresse ziehen mit');
+ok(mc.mails.length===n0+2&&mc.mails[n0].to==='eva@example.org'&&/Weg 1 → Neue Gasse 5/.test(mc.mails[n0].body)&&mc.mails[n0+1].to==='vorstand@example.org'&&/E-Mail-Link/.test(mc.mails[n0+1].body),'Mails an Mitglied und Vorstand mit alt → neu');
+ok(ms['Datenänderungen'].rows.length===3&&ms['Datenänderungen'].rows[1][2]==='Straße','Aenderung protokolliert');
+n0=mc.mails.length;
+ok(post(mc,{action:'mdSpeichern',t:T1,ich:{strasse:'Neue Gasse 5'}}).geaendert===0&&mc.mails.length===n0,'ohne Aenderung keine Mail');
+ok(/PLZ/.test(post(mc,{action:'mdSpeichern',t:T1,ich:{plz:'abc'}}).error)&&/leer/.test(post(mc,{action:'mdSpeichern',t:T1,ich:{ort:''}}).error)&&M[1][col('PLZ')]==='91275','ungueltige Eingaben abgelehnt');
+// Bankverbindung
+ok(/IBAN ist ungültig/.test(post(mc,{action:'mdSpeichern',t:T1,iban:'DE89370400440532013001',sepaOk:true}).error)&&/SEPA/.test(post(mc,{action:'mdSpeichern',t:T1,iban:IB2}).error)&&M[1][col('IBAN')]===IB1,'IBAN: Pruefziffer und Mandatsbestaetigung noetig');
+n0=mc.mails.length;
+m=post(mc,{action:'mdSpeichern',t:T1,iban:'DE02 1203 0000 0000 2020 51',kontoinhaber:'Eva Müller',sepaOk:true});
+ok(m.ok&&M[1][col('IBAN')]===IB2&&M[1][col('BIC')]===''&&M[1][col('Mandat Unterschriftsdatum')]!=='01.02.2026','neue IBAN gespeichert, BIC geleert, Mandatsdatum neu');
+ok(!mc.mails.slice(n0).some(x=>x.body.includes(IB2)||x.body.includes(IB1))&&/2051/.test(mc.mails[n0].body)&&!JSON.stringify(ms['Datenänderungen'].rows).includes(IB2),'IBAN in Mails und Protokoll nur verkuerzt');
+// Familie bearbeiten
+const KIM=K2('Müller','Kim','01.01.2015');
+ok(!!post(mc,{action:'mdSpeichern',t:T1,familie:[{id:K2('Kern','Karl','04.06.1985'),telefon:'1'}]}).error&&M[3][col('Telefon Mobil')]==='0170 7654321','fremdes Mitglied nicht aenderbar');
+m=post(mc,{action:'mdSpeichern',t:T1,familie:[{id:KIM,vorname:'Kim',nachname:'Müller',telefon:'0151 222333',email:'kim@example.org'}]});
+ok(m.ok&&M[2][col('Telefon Mobil')]==='0151 222333'&&M[2][col('E-Mail')]==='kim@example.org','Familienmitglied geaendert');
+// Name aendern
+m=post(mc,{action:'mdSpeichern',t:T1,ich:{nachname:'Schmidt'}});
+ok(m.ok&&M[1][0]==='Schmidt'&&ms.Dienste.rows[1][4]===K2('Schmidt','Eva','03.05.1990')&&ms.Dienste.rows[1][5]==='Schmidt','Namensaenderung: Dienste-Protokoll nachgezogen');
+ok(M[2][col('Zahlungspflichtiges Mitglied')]==='ZZ-2026-0001','Namensaenderung: Verweis der Angehoerigen bleibt gueltig');
+m=post(mc,{action:'mdLaden',t:T1}); ok(m.ok&&m.ich.nachname==='Schmidt'&&m.familie.length===1,'Link gilt nach Namensaenderung weiter, Familie bleibt zugeordnet');
+// Neues Familienmitglied
+const NEU={vorname:'Ben',nachname:'Schmidt',geburtsdatum:'2019-07-08'};
+ok(/bestätige/.test(post(mc,{action:'mdSpeichern',t:T1,neu:[NEU]}).error)&&!!post(mc,{action:'mdSpeichern',t:T1,neu:[{...NEU,geburtsdatum:'2999-01-01'}],zustimmung:true}).error&&M.length===4,'neues Mitglied: Zustimmung und gueltiges Geburtsdatum noetig');
+n0=mc.mails.length;
+m=post(mc,{action:'mdSpeichern',t:T1,neu:[NEU],zustimmung:true});
+ok(m.ok&&M.length===5&&M[4][0]==='Schmidt'&&M[4][1]==='Ben'&&M[4][4]==='08.07.2019'&&M[4][col('Zahlungspflichtiges Mitglied')]==='ZZ-2026-0001'&&M[4][6]==='Familie'&&M[4][col('Adresse')]==='Neue Gasse 5'&&m.daten.familie.length===2,'neues Familienmitglied angelegt und zugeordnet');
+ok(/Beitragskategorie/.test(mc.mails[n0+1].body)&&/willkommen/.test(mc.mails[n0].body),'neues Mitglied: Hinweis an Vorstand, Willkommen ans Mitglied');
+ok(/bereits/.test(post(mc,{action:'mdSpeichern',t:T1,neu:[NEU],zustimmung:true}).error)&&M.length===5,'doppeltes Familienmitglied abgelehnt');
+// E-Mail aendern mit Bestaetigung
+n0=mc.mails.length;
+m=post(mc,{action:'mdSpeichern',t:T1,ich:{email:'eva.neu@example.org'}});
+const T2=tk(mc.mails[n0].body);
+ok(m.ok&&m.emailOffen==='eva.neu@example.org'&&M[1][col('E-Mail')]==='eva@example.org'&&mc.mails[n0].to==='eva.neu@example.org'&&/\?e=/.test(mc.mails[n0].body)&&mc.mails[n0+1].to==='eva@example.org','neue E-Mail: erst Bestaetigungslink an neue Adresse, Info an alte');
+ok(!!post(mc,{action:'mdLaden',t:T2}).error&&!!post(mc,{action:'mdEmailBestaetigen',t:T1}).error,'Zugangs- und Bestaetigungslink nicht vertauschbar');
+n0=mc.mails.length; m=post(mc,{action:'mdEmailBestaetigen',t:T2});
+ok(m.ok&&M[1][col('E-Mail')]==='eva.neu@example.org'&&M[4][col('E-Mail')]==='eva.neu@example.org'&&M[2][col('E-Mail')]==='kim@example.org','E-Mail bestaetigt: gilt auch fuer Angehoerige mit bisher gleicher Adresse');
+ok(mc.mails[n0].to==='eva@example.org'&&mc.mails[n0+1].to==='vorstand@example.org'&&!!post(mc,{action:'mdEmailBestaetigen',t:T2}).error,'alte Adresse und Vorstand informiert, Link nur einmal gueltig');
+// Angehoerige: nur eigene Daten
+n0=mc.mails.length; post(mc,{action:'mdAnfrage',vorname:'Kim',nachname:'Müller',geburtsdatum:'2015-01-01',email:'kim@example.org'});
+const T3=tk(mc.mails[n0].body); m=post(mc,{action:'mdLaden',t:T3});
+ok(m.ok&&!m.istHaupt&&!m.bank&&m.familie.length===0&&m.hauptName==='Eva Schmidt'&&!m.darfHinzufuegen,'Angehoerige sehen nur eigene Daten');
+ok(!!post(mc,{action:'mdSpeichern',t:T3,iban:IB1,sepaOk:true}).error&&!!post(mc,{action:'mdSpeichern',t:T3,neu:[{vorname:'X',nachname:'Y',geburtsdatum:'2020-01-01'}],zustimmung:true}).error&&M[1][col('IBAN')]===IB2&&M.length===5,'Angehoerige: keine Bankdaten, keine neuen Mitglieder');
+// Ersatzweg: Mobilnummer + IBAN-Endziffern
+const ES={vorname:'Eva',nachname:'Schmidt',geburtsdatum:'03.05.1990'};
+m=post(mc,{action:'mdDirekt',...ES,mobil:'+49 160 1234567',iban4:'2051'});
+ok(m.ok&&/^[0-9a-f]{40}$/.test(m.t)&&post(mc,{action:'mdLaden',t:m.t}).ok,'Ersatzweg: Mobilnummer + IBAN-Endziffern oeffnet die Daten');
+n0=mc.mails.length; post(mc,{action:'mdSpeichern',t:m.t,ich:{telefon:'0160 999'}});
+ok(/Mobilnummer \+ IBAN-Endziffern/.test(mc.mails[n0+1].body),'Ersatzweg steht in der Vorstands-Mail');
+ok(!!post(mc,{action:'mdDirekt',...ES,mobil:'0160 1234567',iban4:'0000'}).error&&!!post(mc,{action:'mdDirekt',...ES,mobil:'0171 000000',iban4:'2051'}).error,'Ersatzweg: falsche Angaben abgelehnt');
+for(let q=0;q<2;q++) post(mc,{action:'mdDirekt',...ES,mobil:'0160 999',iban4:'0000'});
+ok(/Zu viele/.test(post(mc,{action:'mdDirekt',...ES,mobil:'0160 999',iban4:'2051'}).error),'Ersatzweg: nach 5 Versuchen gesperrt');
+// Abgelaufener Link
+ms.Datenlinks.rows.forEach((r,ix)=>{ if(ix) r[3]=Date.now()-1000; });
+ok(!!post(mc,{action:'mdLaden',t:T1}).error&&!!post(mc,{action:'mdSpeichern',t:T1,ich:{ort:'X'}}).error&&M[1][col('Ort')]==='Auerbach','abgelaufener Link gilt nicht mehr');
+}
+
 console.log(fails?('\n'+fails+' FEHLGESCHLAGEN'):'\nalle Tests bestanden'); process.exit(fails?1:0);
