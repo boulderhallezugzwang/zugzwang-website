@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>3 mit Kraut – Finale — Boulderverein Zugzwang e.V.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --black: #141414;
+    --dark: #1c1c1c;
+    --dark-card: #232323;
+    --dark-border: #333;
+    --yellow: #D4A020;
+    --yellow-light: #E8B930;
+    --cream: #E8DCC8;
+    --cream-dim: #c4b9a6;
+    --text: #d4d0c8;
+    --text-dim: #8a8680;
+    --error: #e74c3c;
+    --error-bg: rgba(231,76,60,0.1);
+    --success: #2ecc71;
+    --success-bg: rgba(46,204,113,0.12);
+    --radius: 8px;
+    --t-zugzwang: #E8B930;
+    --t-fightclub: #e2574c;
+    --t-glashaus: #4cc3d9;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px; line-height: 1.55;
+    color: var(--text); background: var(--black);
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh; display: flex; flex-direction: column;
+  }
+  nav {
+    background: rgba(20,20,20,0.92);
+    border-bottom: 1px solid var(--dark-border);
+    text-align: center; padding: 12px 24px;
+  }
+  .nav-logo {
+    font-family: 'Barlow Condensed', sans-serif;
+    font-weight: 800; font-size: 22px;
+    letter-spacing: 1px; text-transform: uppercase; text-decoration: none;
+  }
+  .nav-logo .zug { color: var(--cream); }
+  .nav-logo .zwang { color: var(--yellow); }
+
+  main { flex: 1; width: 100%; max-width: 640px; margin: 0 auto; padding: 28px 16px 40px; }
+  h1 {
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 32px; font-weight: 800; color: var(--cream);
+    text-transform: uppercase; letter-spacing: 0.5px; line-height: 1.1;
+    padding-bottom: 12px; margin-bottom: 8px;
+    border-bottom: 2px solid var(--yellow);
+  }
+  h2 {
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 22px; font-weight: 700; color: var(--cream);
+    text-transform: uppercase; letter-spacing: 0.5px; margin: 28px 0 12px;
+  }
+  .regeln { font-size: 13px; color: var(--text-dim); margin-bottom: 18px; }
+  .card {
+    background: var(--dark-card); border: 1px solid var(--dark-border);
+    border-radius: var(--radius); padding: 16px; margin-bottom: 14px;
+  }
+  [hidden] { display: none !important; }
+  .msg { border-radius: var(--radius); padding: 12px 14px; margin-bottom: 14px; }
+  .msg.ok  { background: var(--success-bg); border: 1px solid var(--success); color: var(--cream); }
+  .msg.err { background: var(--error-bg); border: 1px solid var(--error); color: var(--cream); }
+  .hinweis { font-size: 13px; color: var(--text-dim); }
+
+  /* Mannschaftswertung */
+  .team { display: grid; grid-template-columns: 34px 1fr auto; gap: 4px 12px; align-items: center; }
+  .team + .team { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--dark-border); }
+  .team-platz { font-family: 'Barlow Condensed', sans-serif; font-size: 30px; font-weight: 800; color: var(--text-dim); text-align: center; }
+  .team-name { font-family: 'Barlow Condensed', sans-serif; font-size: 24px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; line-height: 1.1; }
+  .team-punkte { font-family: 'Barlow Condensed', sans-serif; font-size: 34px; font-weight: 800; color: var(--cream); font-variant-numeric: tabular-nums; }
+  .team-detail { grid-column: 2 / 4; font-size: 13px; color: var(--text-dim); }
+  .balken { grid-column: 2 / 4; height: 8px; background: var(--dark); border-radius: 4px; overflow: hidden; }
+  .balken span { display: block; height: 100%; border-radius: 4px; transition: width 0.4s; }
+  .t-Zugzwang { color: var(--t-zugzwang); }  .b-Zugzwang { background: var(--t-zugzwang); }
+  .t-FightClub { color: var(--t-fightclub); } .b-FightClub { background: var(--t-fightclub); }
+  .t-Glashaus { color: var(--t-glashaus); }  .b-Glashaus { background: var(--t-glashaus); }
+
+  /* Einzelwertung */
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-size: 10px; font-weight: 600; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.3px; padding: 0 4px 6px; }
+  td.name { overflow-wrap: anywhere; }
+  td { padding: 7px 4px; border-top: 1px solid var(--dark-border); vertical-align: middle; }
+  td.z, th.z { text-align: right; font-variant-numeric: tabular-nums; }
+  td.pkt { font-weight: 700; color: var(--cream); }
+  td.platz { color: var(--text-dim); width: 26px; }
+  .punkt { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+  tr.ich td { background: rgba(212,160,32,0.10); }
+  .klein { display: block; font-size: 12px; color: var(--text-dim); }
+
+  /* Eintragen */
+  label { display: block; font-size: 13px; color: var(--cream-dim); margin-bottom: 6px; }
+  input[type=text], input[type=number] {
+    width: 100%; min-height: 48px; padding: 10px 12px; font: inherit; font-size: 16px;
+    color: var(--cream); background: var(--dark); border: 1px solid var(--dark-border); border-radius: var(--radius);
+  }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+  button {
+    font-family: 'Barlow Condensed', sans-serif; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;
+    border-radius: var(--radius); cursor: pointer; color: var(--cream);
+    border: 2px solid var(--dark-border); background: var(--dark);
+    min-height: 48px; padding: 8px 14px; font-size: 18px;
+    touch-action: manipulation;
+  }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .teamwahl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+  .teamwahl button { padding: 8px 4px; font-size: 17px; }
+  .teamwahl button[aria-pressed=true] { border-color: currentColor; background: rgba(255,255,255,0.06); }
+  .haupt { width: 100%; background: var(--yellow); border-color: var(--yellow); color: #141414; margin-top: 14px; }
+  .link { background: none; border: none; min-height: 0; padding: 4px 0; font: inherit; font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--text-dim); text-decoration: underline; }
+
+  .meinkopf { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+  .meinname { font-family: 'Barlow Condensed', sans-serif; font-size: 24px; font-weight: 700; color: var(--cream); overflow-wrap: anywhere; line-height: 1.15; }
+  .meinpunkte { font-family: 'Barlow Condensed', sans-serif; font-size: 34px; font-weight: 800; color: var(--yellow-light); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .status { font-size: 12px; color: var(--text-dim); min-height: 18px; margin-bottom: 10px; }
+  .status.fehler { color: var(--error); }
+  .legende { font-size: 13px; color: var(--text-dim); margin: 0 0 10px; }
+  .boulder { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  @media (min-width: 520px) { .boulder { grid-template-columns: repeat(6, 1fr); } }
+  .boulder button {
+    min-height: 56px; padding: 4px 2px; font-size: 22px; line-height: 1;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  }
+  .boulder button small { font-family: 'DM Sans', sans-serif; font-size: 10px; font-weight: 600; letter-spacing: 0.5px; color: var(--text-dim); min-height: 12px; }
+  .boulder button.zone { border-color: var(--yellow); background: rgba(212,160,32,0.14); }
+  .boulder button.zone small { color: var(--yellow-light); }
+  .boulder button.top { border-color: var(--success); background: var(--success-bg); color: var(--success); }
+  .boulder button.top small { color: var(--success); }
+  .zaehler { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 10px; align-items: center; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--dark-border); }
+  .zaehler .titel { font-family: 'Barlow Condensed', sans-serif; font-size: 20px; font-weight: 700; color: var(--cream); text-transform: uppercase; }
+  .zaehler .knoepfe { display: flex; gap: 6px; align-items: center; }
+  .zaehler button { min-width: 46px; padding: 6px 6px; }
+  .zaehler input { width: 64px; text-align: center; padding: 8px 4px; font-weight: 700; }
+  .unten { display: flex; justify-content: space-between; gap: 12px; margin-top: 14px; }
+
+  footer { text-align: center; padding: 20px; font-size: 12px; color: var(--text-dim); border-top: 1px solid var(--dark-border); }
+  footer a { color: var(--text-dim); }
+</style>
+</head>
+<body>
+
+<nav>
+  <a href="index.html" class="nav-logo"><span class="zug">Zug</span><span class="zwang">zwang</span></a>
+</nav>
+
+<main>
+  <h1>3 mit Kraut – Finale</h1>
+  <p class="regeln" id="regeln" hidden></p>
+
+  <div class="msg err" id="fehler" role="alert" hidden></div>
+  <p class="hinweis" id="laden">Stand wird geladen …</p>
+
+  <div id="inhalt" hidden>
+    <h2>Mannschaften</h2>
+    <div class="card" id="teams"></div>
+
+    <h2 id="meinTitel">Mitmachen</h2>
+
+    <div class="msg ok" id="zu" hidden>Das Eintragen ist geschlossen – der Stand ist endgültig.</div>
+
+    <!-- noch nicht eingetragen -->
+    <div class="card" id="anmelden" hidden>
+      <label id="teamLabel">Deine Mannschaft</label>
+      <div class="teamwahl" id="teamwahl" role="group" aria-labelledby="teamLabel"></div>
+      <label for="name">Dein Name</label>
+      <input type="text" id="name" maxlength="30" autocomplete="given-name" autocapitalize="words" placeholder="z. B. Anna K.">
+      <button type="button" class="haupt" id="anmeldenKnopf">Ich bin dabei</button>
+      <p class="hinweis" style="margin-top:10px;">Kein Passwort nötig. Deine Ergebnisse änderst Du später auf diesem Gerät.</p>
+    </div>
+
+    <!-- eingetragen -->
+    <div class="card" id="mein" hidden>
+      <div class="meinkopf">
+        <div>
+          <div class="meinname" id="meinName"></div>
+          <div class="klein" id="meinTeam"></div>
+        </div>
+        <div class="meinpunkte"><span id="meinPunkte">0</span> P</div>
+      </div>
+      <div class="status" id="status" role="status"></div>
+
+      <p class="legende">Boulder antippen: einmal = <strong style="color:var(--yellow-light)">Zone</strong>, zweimal = <strong style="color:var(--success)">geklettert</strong>, dreimal = wieder leer.</p>
+      <div class="boulder" id="boulder"></div>
+
+      <div class="zaehler">
+        <div class="titel">Bier</div>
+        <div class="knoepfe">
+          <button type="button" data-z="bier" data-d="-1" aria-label="Ein Bier weniger">−</button>
+          <input type="number" id="bier" inputmode="numeric" min="0" value="0" aria-label="Anzahl Bier">
+          <button type="button" data-z="bier" data-d="1" aria-label="Ein Bier mehr">+</button>
+        </div>
+      </div>
+      <div class="zaehler">
+        <div class="titel">Liegestütze</div>
+        <div class="knoepfe">
+          <button type="button" data-z="liege" data-d="-1" aria-label="Eine Liegestütze weniger">−</button>
+          <input type="number" id="liege" inputmode="numeric" min="0" value="0" aria-label="Anzahl Liegestütze">
+          <button type="button" data-z="liege" data-d="1" aria-label="Eine Liegestütze mehr">+</button>
+          <button type="button" data-z="liege" data-d="10" aria-label="Zehn Liegestütze mehr">+10</button>
+        </div>
+      </div>
+      <div class="unten">
+        <span class="hinweis">Wird automatisch gespeichert.</span>
+        <button type="button" class="link" id="austragen">Mich austragen</button>
+      </div>
+    </div>
+
+    <h2>Einzelwertung</h2>
+    <div class="card">
+      <table>
+        <thead><tr><th></th><th>Name</th><th class="z">Top</th><th class="z">Zone</th><th class="z">Bier</th><th class="z">Lieg.</th><th class="z">Punkte</th></tr></thead>
+        <tbody id="rang"></tbody>
+      </table>
+      <p class="hinweis" id="rangLeer" hidden>Noch niemand eingetragen.</p>
+    </div>
+    <p class="hinweis" id="aktual"></p>
+  </div>
+</main>
+
+<footer>
+  Boulderverein Zugzwang e.V. · <a href="impressum.html">Impressum</a> · <a href="info.html#datenschutz">Datenschutz</a>
+</footer>
+
+<script>
+// Haupt-Backend (gleiche Bereitstellung wie intern.html / antrag.html)
+const API_URL = 'https://script.google.com/macros/s/AKfycbxXkHbHkiWKDfk4alZR4iK8tb-Nqj1DysP2fE-q53Sf4Okt4fP0DOs17_nPPhqLdquS9w/exec';
+const KEY = 'zz_3mk';
+const NEU_LADEN_MS = 30000;
+const $ = id => document.getElementById(id);
+
+let stand = null;          // letzter Stand vom Server
+let ich = null;            // { id, key } – liegt nur auf diesem Gerät
+let mein = null;           // { boulder: [..'.'|'Z'|'T'], bier, liege } – was ich gerade eingetragen habe
+let gewaehltesTeam = '';
+let offenSpeichern = false, speichertGerade = false, timer = null;
+
+function merkeIch(v) { ich = v; try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch (e) {} }
+function ladeIch() { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); return v && v.id && v.key ? v : null; } catch (e) { return null; } }
+
+async function post(body) {
+  const resp = await fetch(API_URL, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) });
+  return resp.json();
+}
+
+function fehler(text) { $('fehler').textContent = text; $('fehler').hidden = !text; }
+function netzText(e) { return e && e.message && e.message !== 'Failed to fetch' && e.message !== 'Load failed' ? e.message : 'Keine Verbindung. Bitte versuche es gleich noch einmal.'; }
+function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
+
+function punkte(m) {
+  const r = stand.regeln;
+  return m.boulder.reduce((s, b) => s + (b === 'T' ? r.top : b === 'Z' ? r.zone : 0), 0) + m.bier + m.liege;
+}
+
+// ---------- Anzeige ----------
+function zeigeTeams() {
+  const box = $('teams'); box.textContent = '';
+  const teams = stand.teams.slice().sort((a, b) => b.punkte - a.punkte);
+  const max = Math.max(1, ...teams.map(t => t.punkte));
+  teams.forEach((t, i) => {
+    const platz = i > 0 && teams[i - 1].punkte === t.punkte ? box.lastChild.firstChild.textContent : (i + 1) + '.';
+    const d = el('div', 'team');
+    d.append(el('div', 'team-platz', platz), el('div', 'team-name t-' + t.name, t.name), el('div', 'team-punkte', String(t.punkte)));
+    const balken = el('div', 'balken'); const b = el('span', 'b-' + t.name); b.style.width = Math.round(t.punkte / max * 100) + '%'; balken.append(b);
+    d.append(balken, el('div', 'team-detail',
+      t.teilnehmer + ' von ' + stand.regeln.maxTeam + ' eingetragen · ' + t.tops + (t.tops === 1 ? ' Top · ' : ' Tops · ') + t.zonen + (t.zonen === 1 ? ' Zone · ' : ' Zonen · ') + t.bier + ' Bier · ' + t.liege + ' Liegestütze'));
+    box.append(d);
+  });
+}
+
+function zeigeRang() {
+  const tb = $('rang'); tb.textContent = '';
+  // eigene Zeile sofort mit den lokalen Werten zeigen, auch wenn noch nicht gespeichert
+  const liste = stand.teilnehmer.map(t => {
+    if (ich && mein && t.id === ich.id) {
+      return Object.assign({}, t, { bier: mein.bier, liege: mein.liege, punkte: punkte(mein),
+        tops: mein.boulder.filter(b => b === 'T').length, zonen: mein.boulder.filter(b => b === 'Z').length });
+    }
+    return t;
+  }).sort((a, b) => b.punkte - a.punkte || a.name.localeCompare(b.name, 'de'));
+  let platz = 0;
+  liste.forEach((t, i) => {
+    if (i === 0 || liste[i - 1].punkte !== t.punkte) platz = i + 1;
+    const tr = el('tr', ich && t.id === ich.id ? 'ich' : '');
+    const name = el('td', 'name'); const p = el('span', 'punkt b-' + t.team); name.append(p, document.createTextNode(t.name), el('span', 'klein', t.team));
+    tr.append(el('td', 'platz', platz + '.'), name, el('td', 'z', String(t.tops)), el('td', 'z', String(t.zonen)),
+      el('td', 'z', String(t.bier)), el('td', 'z', String(t.liege)), el('td', 'z pkt', String(t.punkte)));
+    tb.append(tr);
+  });
+  $('rangLeer').hidden = liste.length > 0;
+}
+
+function zeigeMein() {
+  const eintrag = ich ? stand.teilnehmer.find(t => t.id === ich.id) : null;
+  $('zu').hidden = stand.offen;
+  $('anmelden').hidden = !!eintrag || !stand.offen;
+  $('mein').hidden = !eintrag;
+  $('meinTitel').textContent = eintrag ? 'Meine Ergebnisse' : 'Mitmachen';
+  $('meinTitel').hidden = !eintrag && !stand.offen;
+  if (!eintrag) return;
+  $('meinName').textContent = eintrag.name;
+  $('meinTeam').textContent = eintrag.team;
+  $('meinTeam').className = 'klein t-' + eintrag.team;
+  $('meinPunkte').textContent = punkte(mein);
+  const zu = !stand.offen;
+  document.querySelectorAll('#boulder button').forEach((b, i) => {
+    const v = mein.boulder[i];
+    b.className = v === 'T' ? 'top' : v === 'Z' ? 'zone' : '';
+    b.lastChild.textContent = v === 'T' ? 'TOP' : v === 'Z' ? 'ZONE' : '';
+    b.setAttribute('aria-label', 'Boulder ' + (i + 1) + ': ' + (v === 'T' ? 'geklettert' : v === 'Z' ? 'Zone' : 'nicht geschafft'));
+    b.disabled = zu;
+  });
+  if (document.activeElement !== $('bier')) $('bier').value = mein.bier;
+  if (document.activeElement !== $('liege')) $('liege').value = mein.liege;
+  document.querySelectorAll('.zaehler button, .zaehler input').forEach(x => { x.disabled = zu; });
+  $('austragen').hidden = zu;
+}
+
+function zeigeAlles() {
+  const r = stand.regeln;
+  $('regeln').textContent = r.boulder + ' Boulder · geklettert ' + r.top + ' Punkte · nur Zone ' + r.zone + ' Punkte · jedes Bier 1 Punkt · jede Liegestütze 1 Punkt';
+  $('regeln').hidden = false;
+  zeigeTeams(); zeigeMein(); zeigeRang();
+  $('aktual').textContent = 'Stand von ' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr – aktualisiert sich von selbst.';
+}
+
+// Stand vom Server uebernehmen. Eigene Eingaben, die noch nicht gespeichert sind, bleiben stehen.
+function uebernimm(neu, eigeneVomServer) {
+  stand = neu;
+  const eintrag = ich ? stand.teilnehmer.find(t => t.id === ich.id) : null;
+  if (ich && !eintrag) { merkeIch(null); mein = null; }          // vom Vorstand geloescht
+  if (eintrag && (!mein || (eigeneVomServer && !offenSpeichern))) {
+    mein = { boulder: eintrag.boulder.split(''), bier: eintrag.bier, liege: eintrag.liege };
+  }
+  zeigeAlles();
+}
+
+// ---------- Eintragen ----------
+function baueFormular() {
+  const tw = $('teamwahl');
+  stand.teams.forEach(t => {
+    const b = el('button', 't-' + t.name, t.name); b.type = 'button'; b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', () => {
+      gewaehltesTeam = t.name;
+      tw.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    });
+    tw.append(b);
+  });
+  const box = $('boulder');
+  for (let i = 0; i < stand.regeln.boulder; i++) {
+    const b = el('button'); b.type = 'button'; b.append(document.createTextNode(String(i + 1)), el('small'));
+    b.addEventListener('click', () => {
+      const v = mein.boulder[i];
+      mein.boulder[i] = v === '.' ? 'Z' : v === 'Z' ? 'T' : '.';
+      geaendert();
+    });
+    box.append(b);
+  }
+  document.querySelectorAll('.zaehler button').forEach(b => b.addEventListener('click', () => {
+    const feld = b.dataset.z, max = feld === 'bier' ? stand.regeln.maxBier : stand.regeln.maxLiege;
+    mein[feld] = Math.max(0, Math.min(max, mein[feld] + Number(b.dataset.d)));
+    $(feld).value = mein[feld];
+    geaendert();
+  }));
+  ['bier', 'liege'].forEach(feld => {
+    $(feld).addEventListener('input', () => {
+      const max = feld === 'bier' ? stand.regeln.maxBier : stand.regeln.maxLiege;
+      const n = Math.max(0, Math.min(max, Math.floor(Number($(feld).value) || 0)));
+      mein[feld] = n; geaendert();
+    });
+    $(feld).addEventListener('blur', () => { $(feld).value = mein[feld]; });
+  });
+}
+
+function setzeStatus(text, istFehler) { $('status').textContent = text; $('status').className = 'status' + (istFehler ? ' fehler' : ''); }
+
+function geaendert() {
+  offenSpeichern = true;
+  zeigeMein(); zeigeRang();
+  setzeStatus('Wird gespeichert …');
+  clearTimeout(timer);
+  timer = setTimeout(speichern, 900);
+}
+
+async function speichern() {
+  if (speichertGerade) { timer = setTimeout(speichern, 400); return; }
+  if (!ich || !mein || !offenSpeichern) return;
+  speichertGerade = true; offenSpeichern = false;
+  const gesendet = { boulder: mein.boulder.join(''), bier: mein.bier, liege: mein.liege };
+  try {
+    const r = await post({ action: 'dmkSpeichern', id: ich.id, key: ich.key, boulder: gesendet.boulder, bier: gesendet.bier, liege: gesendet.liege });
+    if (!r || !r.ok) {
+      if (r && r.weg) { merkeIch(null); mein = null; }
+      throw new Error((r && r.error) || 'Speichern hat nicht geklappt.');
+    }
+    if (r.stand && r.stand.aktiv) uebernimm(r.stand, false);
+    if (!offenSpeichern) setzeStatus('Gespeichert ✓');
+  } catch (e) {
+    if (mein) { offenSpeichern = true; clearTimeout(timer); timer = setTimeout(speichern, 5000); }
+    setzeStatus(netzText(e) + (mein ? ' Neuer Versuch in 5 Sekunden.' : ''), true);
+    if (!mein) laden();
+  } finally { speichertGerade = false; }
+}
+
+$('anmeldenKnopf').addEventListener('click', async () => {
+  fehler('');
+  const name = $('name').value.replace(/\s+/g, ' ').trim();
+  if (!gewaehltesTeam) { fehler('Bitte wähle zuerst Deine Mannschaft.'); return; }
+  if (name.length < 2) { fehler('Bitte gib Deinen Namen ein.'); $('name').focus(); return; }
+  $('anmeldenKnopf').disabled = true;
+  try {
+    const r = await post({ action: 'dmkAnmelden', team: gewaehltesTeam, name: name });
+    if (!r || !r.ok) throw new Error((r && r.error) || 'Das Eintragen hat nicht geklappt.');
+    merkeIch({ id: r.id, key: r.key }); mein = null;
+    uebernimm(r.stand, true);
+    setzeStatus('Du bist dabei – jetzt Ergebnisse eintragen.');
+    $('meinTitel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) { fehler(netzText(e)); }
+  finally { $('anmeldenKnopf').disabled = false; }
+});
+
+$('austragen').addEventListener('click', async () => {
+  if (!ich || !confirm('Wirklich austragen? Deine Ergebnisse werden gelöscht.')) return;
+  clearTimeout(timer); offenSpeichern = false; fehler('');
+  try {
+    const r = await post({ action: 'dmkAustragen', id: ich.id, key: ich.key });
+    if (!r || (!r.ok && !r.weg)) throw new Error((r && r.error) || 'Das Austragen hat nicht geklappt.');
+    merkeIch(null); mein = null;
+    if (r.stand && r.stand.aktiv) uebernimm(r.stand, true); else laden();
+  } catch (e) { fehler(netzText(e)); }
+});
+
+// ---------- Laden ----------
+let gebaut = false;
+async function laden() {
+  try {
+    const r = await post({ action: 'dmkStand' });
+    $('laden').hidden = true;
+    if (!r || !r.ok) throw new Error((r && r.error) || 'Der Stand konnte nicht geladen werden.');
+    if (!r.aktiv) {
+      $('inhalt').hidden = true; $('regeln').hidden = true;
+      fehler('Der Live-Stand zum 3-mit-Kraut-Finale ist gerade nicht freigeschaltet.');
+      return;
+    }
+    stand = r;
+    if (!gebaut) { baueFormular(); gebaut = true; }
+    fehler('');
+    $('inhalt').hidden = false;
+    uebernimm(r, !speichertGerade);
+  } catch (e) {
+    $('laden').hidden = true;
+    if (!stand) fehler(netzText(e));
+  }
+}
+
+ich = ladeIch();
+laden();
+setInterval(() => { if (!document.hidden && !speichertGerade) laden(); }, NEU_LADEN_MS);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) laden(); });
+// Offene Eingaben beim Verlassen der Seite noch abschicken
+window.addEventListener('pagehide', () => {
+  if (ich && mein && offenSpeichern && navigator.sendBeacon) {
+    navigator.sendBeacon(API_URL, new Blob([JSON.stringify({ action: 'dmkSpeichern', id: ich.id, key: ich.key, boulder: mein.boulder.join(''), bier: mein.bier, liege: mein.liege })], { type: 'text/plain' }));
+  }
+});
+</script>
+</body>
+</html>

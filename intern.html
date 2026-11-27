@@ -3336,6 +3336,20 @@ function cfgRender() {
   html += '<input type="tel" id="cfg_dienste_kontakt_telefon" value="' + escHtml(cfgGetVal('dienste_kontakt_telefon') || '') + '" placeholder="z.B. 0160 1234567" style="width:100%;max-width:320px;padding:8px 12px;border:1px solid #555;border-radius:6px;background:transparent;color:inherit;font-size:14px;">';
   html += '</div>';
 
+  // 3 mit Kraut: Abschnitt auf der Startseite und Seite 3mk.html zuschalten
+  html += '<div style="margin-bottom:14px;padding:10px 12px;background:var(--input-bg);border:1px solid var(--border);border-radius:6px;">';
+  html += '<div style="font-weight:600;margin-bottom:8px;">Wettkampf „3 mit Kraut“ – Finale</div>';
+  html += '<label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;cursor:pointer;">';
+  html += '<input type="checkbox" id="cfg_dreimk_aktiv" ' + (cfgGetVal('dreimk_aktiv') === 'ja' ? 'checked' : '') + ' style="width:18px;height:18px;">';
+  html += 'Abschnitt auf der Startseite und Live-Stand anzeigen';
+  html += '</label>';
+  html += '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;">';
+  html += '<input type="checkbox" id="cfg_dreimk_eintragen" ' + (cfgGetVal('dreimk_eintragen') === 'nein' ? '' : 'checked') + ' style="width:18px;height:18px;">';
+  html += 'Teilnehmer dürfen Ergebnisse eintragen (Haken weg = Stand ist endgültig)';
+  html += '</label>';
+  html += '<p style="color:var(--text-dim);font-size:13px;margin-top:8px;">Die Einträge stehen in der Mitgliederliste im Tabellenblatt „3mK“. Dort lassen sich Zeilen korrigieren oder löschen; für einen neuen Wettkampf alle Zeilen unter der Kopfzeile löschen.</p>';
+  html += '</div>';
+
   // Regeln fuer Hallen-/Helferdienste (leer = Standardwert)
   [['dienste_limit', 'Dienste pro Jahr, ab denen die Sonderregel gilt (Hallendienst gesperrt, Helferdienst ohne Platz). 0 = keine Grenze', '3'],
    ['dienste_hd_sperre_tage', 'Hallendienst: Sperre entfällt so viele Tage vor dem Termin', '5'],
@@ -3494,6 +3508,10 @@ function cfgSave() {
   if (tickerTextEl) items.push({ key: 'ticker_text', value: tickerTextEl.value.trim() });
   var oezEl = document.getElementById('cfg_oez_hinweis');
   if (oezEl) items.push({ key: 'oez_hinweis', value: oezEl.value });
+  var dmkAktivEl = document.getElementById('cfg_dreimk_aktiv');
+  if (dmkAktivEl) items.push({ key: 'dreimk_aktiv', value: dmkAktivEl.checked ? 'ja' : 'nein' });
+  var dmkEintragenEl = document.getElementById('cfg_dreimk_eintragen');
+  if (dmkEintragenEl) items.push({ key: 'dreimk_eintragen', value: dmkEintragenEl.checked ? 'ja' : 'nein' });
   var dienstTelEl = document.getElementById('cfg_dienste_kontakt_telefon');
   if (dienstTelEl) items.push({ key: 'dienste_kontakt_telefon', value: dienstTelEl.value.trim() });
   ['dienste_limit', 'dienste_hd_sperre_tage', 'dienste_austragen_tage',

@@ -232,6 +232,12 @@ function doPost(e) {
     if (action === 'mdSpeichern') return jsonResponse(mdSpeichern(body));
     if (action === 'mdEmailBestaetigen') return jsonResponse(mdEmailBestaetigen(body.t));
 
+    // Oeffentlich, ohne Anmeldung: Wettkampf „3 mit Kraut“ – Stand und eigene Ergebnisse
+    if (action === 'dmkStand') return jsonResponse(dmkStand());
+    if (action === 'dmkAnmelden') return jsonResponse(dmkAnmelden(body));
+    if (action === 'dmkSpeichern') return jsonResponse(dmkSpeichern(body));
+    if (action === 'dmkAustragen') return jsonResponse(dmkAustragen(body));
+
     // iPad in der Halle: Dienste von heute ansehen und mit Unterschrift abhaken
     if (action === 'quittListe') return jsonResponse(quittListe());
     if (action === 'quittieren') return jsonResponse(quittieren(body.id, body.unterschrift));
@@ -5191,3 +5197,150 @@ function sbErzeuge(nurProbe) {
 
 function sbProbe() { sbErzeuge(true); }
 function sbAlle() { sbErzeuge(false); }
+
+
+// ══════════════════════════════════════════════════════════════════════
+// 3MK – Finale „3 mit Kraut“: Mannschaftswertung, jeder traegt sich selbst ein
+// ══════════════════════════════════════════════════════════════════════
+// Zuschaltbar ueber die Config: dreimk_aktiv = ja zeigt Abschnitt und Seite,
+// dreimk_eintragen = nein sperrt das Eintragen (Stand bleibt sichtbar).
+// Kein Login: Wer sich eintraegt, bekommt einen Schluessel, der nur auf seinem
+// Geraet liegt; damit aendert er seine eigenen Ergebnisse. In der Tabelle „3mK“
+// kann der Vorstand jederzeit Zeilen korrigieren oder loeschen.
+var DMK_TAB = '3mK';
+var DMK_KOPF = ['ID', 'Mannschaft', 'Name', 'Boulder', 'Bier', 'Liegestütze', 'Punkte', 'Tops', 'Zonen', 'Geändert', 'Schlüssel'];
+var DMK_TEAMS = ['Zugzwang', 'FightClub', 'Glashaus'];
+var DMK_BOULDER = 30;        // geschraubte Boulder
+var DMK_MAX_TEAM = 10;       // Finalisten je Mannschaft
+var DMK_P_TOP = 10;          // Boulder geklettert (Zone inbegriffen)
+var DMK_P_ZONE = 5;          // nur Zone
+var DMK_MAX_BIER = 30;       // Obergrenzen gegen Tippfehler
+var DMK_MAX_LIEGE = 2000;
+var DMK_MAX_ANMELDUNGEN = 60; // je Stunde, gegen Unfug von aussen
+
+function dmkAktiv() { return getConfigValue('dreimk_aktiv') === 'ja'; }
+
+// boulder: Zeichenkette mit einem Zeichen je Boulder – '.' nichts, 'Z' Zone, 'T' geklettert
+function dmkWertung(boulder, bier, liege) {
+  var tops = 0, zonen = 0;
+  for (var i = 0; i < boulder.length; i++) {
+    if (boulder.charAt(i) === 'T') tops++;
+    else if (boulder.charAt(i) === 'Z') zonen++;
+  }
+  return { tops: tops, zonen: zonen, punkte: tops * DMK_P_TOP + zonen * DMK_P_ZONE + bier + liege };
+}
+
+function dmkZahl(v, max) {
+  var n = Number(v);
+  if (!isFinite(n) || n < 0 || n > max || Math.floor(n) !== n) return null;
+  return n;
+}
+
+function dmkLeer() { return new Array(DMK_BOULDER + 1).join('.'); }
+
+function dmkZeilen() {
+  return mdTabRows(mdTab(DMK_TAB, DMK_KOPF), DMK_KOPF.length).map(function(r, n) {
+    var b = String(r[3] || '');
+    if (!new RegExp('^[.ZT]{' + DMK_BOULDER + '}$').test(b)) b = (b.replace(/[^.ZT]/g, '.') + dmkLeer()).slice(0, DMK_BOULDER);
+    return { zeile: n + 2, id: String(r[0] || ''), team: String(r[1] || ''), name: String(r[2] || ''), boulder: b,
+             bier: dmkZahl(r[4], 100000) || 0, liege: dmkZahl(r[5], 100000) || 0, schluessel: String(r[10] || '') };
+  }).filter(function(t) { return t.id && DMK_TEAMS.indexOf(t.team) >= 0; });
+}
+
+function dmkCacheLeeren() { try { CacheService.getScriptCache().put('dmk_stand', '', 1); } catch (e) {} }
+
+function dmkStand() {
+  if (!dmkAktiv()) return { ok: true, aktiv: false };
+  var cache = CacheService.getScriptCache();
+  var fertig = cache.get('dmk_stand');
+  var offen = getConfigValue('dreimk_eintragen') !== 'nein';   // nie aus dem Cache: Sperren soll sofort wirken
+  if (fertig) { try { var alt = JSON.parse(fertig); alt.offen = offen; return alt; } catch (e) {} }
+  var teams = {};
+  DMK_TEAMS.forEach(function(t) { teams[t] = { name: t, punkte: 0, teilnehmer: 0, tops: 0, zonen: 0, bier: 0, liege: 0 }; });
+  // Punkte werden immer aus Boulder, Bier und Liegestuetzen gerechnet – nicht aus der Spalte „Punkte“
+  var teilnehmer = dmkZeilen().map(function(t) {
+    var w = dmkWertung(t.boulder, t.bier, t.liege), m = teams[t.team];
+    m.punkte += w.punkte; m.teilnehmer++; m.tops += w.tops; m.zonen += w.zonen; m.bier += t.bier; m.liege += t.liege;
+    return { id: t.id, team: t.team, name: t.name, boulder: t.boulder, bier: t.bier, liege: t.liege, tops: w.tops, zonen: w.zonen, punkte: w.punkte };
+  });
+  teilnehmer.sort(function(a, b) { return b.punkte - a.punkte || (a.name < b.name ? -1 : 1); });
+  var out = { ok: true, aktiv: true, offen: offen,
+    regeln: { boulder: DMK_BOULDER, top: DMK_P_TOP, zone: DMK_P_ZONE, maxTeam: DMK_MAX_TEAM, maxBier: DMK_MAX_BIER, maxLiege: DMK_MAX_LIEGE },
+    teams: DMK_TEAMS.map(function(t) { return teams[t]; }), teilnehmer: teilnehmer };
+  try { cache.put('dmk_stand', JSON.stringify(out), 8); } catch (e) {}
+  return out;
+}
+
+function dmkOffenFehler() {
+  if (!dmkAktiv()) return 'Der Wettkampf ist gerade nicht freigeschaltet.';
+  if (getConfigValue('dreimk_eintragen') === 'nein') return 'Das Eintragen ist geschlossen – der Stand ist endgültig.';
+  return '';
+}
+
+function dmkAnmelden(d) {
+  var zu = dmkOffenFehler();
+  if (zu) return { error: zu };
+  var team = DMK_TEAMS.indexOf(d && d.team) >= 0 ? d.team : '';
+  var name = mdText(d && d.name, 30);
+  if (!team) return { error: 'Bitte wähle Deine Mannschaft.' };
+  if (!name || name.length < 2 || !/^[A-Za-zÀ-ÖØ-öø-ÿ0-9][A-Za-zÀ-ÖØ-öø-ÿ0-9 .'\-]*$/.test(name)) return { error: 'Bitte gib Deinen Namen ein (nur Buchstaben, Ziffern, Leerzeichen, Punkt und Bindestrich).' };
+  var cache = CacheService.getScriptCache();
+  var n = parseInt(cache.get('dmk_anm') || '0', 10) || 0;
+  if (n >= DMK_MAX_ANMELDUNGEN) return { error: 'Gerade tragen sich sehr viele ein. Bitte versuche es in ein paar Minuten noch einmal.' };
+  cache.put('dmk_anm', String(n + 1), 3600);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var alle = dmkZeilen().filter(function(t) { return t.team === team; });
+    if (alle.some(function(t) { return t.name.toLowerCase() === name.toLowerCase(); })) return { error: 'Den Namen „' + name + '“ gibt es bei ' + team + ' schon. Nimm bitte einen Zusatz, z. B. den Anfangsbuchstaben des Nachnamens.' };
+    if (alle.length >= DMK_MAX_TEAM) return { error: team + ' hat schon ' + DMK_MAX_TEAM + ' Finalisten. Stimmt etwas nicht, sag bitte dem Vorstand Bescheid.' };
+    var id = Utilities.getUuid().replace(/-/g, '').slice(0, 10);
+    var key = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+    mdTab(DMK_TAB, DMK_KOPF).appendRow([id, team, name, dmkLeer(), 0, 0, 0, 0, 0, new Date(), mdHash(key)]);
+    dmkCacheLeeren();
+    return { ok: true, id: id, key: key, stand: dmkStand() };
+  } finally { lock.releaseLock(); }
+}
+
+// Sucht die eigene Zeile; der Schluessel liegt nur auf dem Geraet des Teilnehmers
+function dmkEigene(d) {
+  var id = String((d && d.id) || ''), key = String((d && d.key) || '');
+  if (!/^[0-9a-f]{10}$/.test(id) || !/^[0-9a-f]{64}$/.test(key)) return null;
+  var hash = mdHash(key);
+  var treffer = dmkZeilen().filter(function(t) { return t.id === id && t.schluessel === hash; });
+  return treffer.length ? treffer[0] : null;
+}
+
+function dmkSpeichern(d) {
+  var zu = dmkOffenFehler();
+  if (zu) return { error: zu };
+  var boulder = String((d && d.boulder) || '');
+  var bier = dmkZahl(d && d.bier, DMK_MAX_BIER), liege = dmkZahl(d && d.liege, DMK_MAX_LIEGE);
+  if (!new RegExp('^[.ZT]{' + DMK_BOULDER + '}$').test(boulder)) return { error: 'Die Boulder-Angaben sind unvollständig. Bitte lade die Seite neu.' };
+  if (bier === null) return { error: 'Bier: bitte eine Zahl von 0 bis ' + DMK_MAX_BIER + '.' };
+  if (liege === null) return { error: 'Liegestütze: bitte eine Zahl von 0 bis ' + DMK_MAX_LIEGE + '.' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var t = dmkEigene(d);
+    if (!t) return { error: 'Dein Eintrag wurde nicht gefunden. Bitte trage Dich neu ein.', weg: true };
+    var w = dmkWertung(boulder, bier, liege);
+    mdTab(DMK_TAB, DMK_KOPF).getRange(t.zeile, 4, 1, 7).setValues([[boulder, bier, liege, w.punkte, w.tops, w.zonen, new Date()]]);
+    dmkCacheLeeren();
+    return { ok: true, punkte: w.punkte, stand: dmkStand() };
+  } finally { lock.releaseLock(); }
+}
+
+function dmkAustragen(d) {
+  var zu = dmkOffenFehler();
+  if (zu) return { error: zu };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var t = dmkEigene(d);
+    if (!t) return { error: 'Dein Eintrag wurde nicht gefunden.', weg: true };
+    mdTab(DMK_TAB, DMK_KOPF).deleteRow(t.zeile);
+    dmkCacheLeeren();
+    return { ok: true, stand: dmkStand() };
+  } finally { lock.releaseLock(); }
+}
