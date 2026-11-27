@@ -4999,15 +4999,16 @@ var SB_SEITE_DATEN = 'zugzwang-auerbach.de/meine-daten.html';
 // **fett**; liste: Zeichenkette oder { t, unter: [...] }.
 // fall: { typ: 'erwachsen'|'familie'|'jugend'|'kind', stand: wie ersatzUebersicht, betrag: Euro }
 function sbBriefText(fall) {
+  var du = function(ihr, einzel) { return fall.du ? einzel : ihr; };   // Einzelpersonen: Du statt ihr
   var euro = '**' + String(fall.betrag).replace('.', ',') + ' Euro';
   var punkte = ['Jedes Mitglied mit einer Jahreskarte ist verpflichtet, **innerhalb eines Kalenderjahres einen Arbeitsdienst** zu leisten.'];
   if (fall.typ === 'familie') punkte.push('Für euch als Familie gilt: **ein Arbeitsdienst pro Kalenderjahr für die ganze Familie** – egal, wer von euch ihn übernimmt.');
   if (fall.stand === 'befreit') {
-    punkte.push('Ihr seid vom Vorstand **vom Arbeitsdienst befreit** – für euch fällt auch kein zusätzlicher Beitrag an. Über freiwillige Hilfe freuen wir uns trotzdem.');
+    punkte.push(du('Ihr seid vom Vorstand **vom Arbeitsdienst befreit** – für euch', 'Du bist vom Vorstand **vom Arbeitsdienst befreit** – für Dich') + ' fällt auch kein zusätzlicher Beitrag an. Über freiwillige Hilfe freuen wir uns trotzdem.');
   } else if (fall.stand === 'gewaehlt') {
-    punkte.push('Ihr habt im Mitgliedsantrag angegeben, keinen Arbeitsdienst zu leisten. Dafür wird ein zusätzlicher Vereinsbeitrag in Höhe von ' + euro + ' pro Jahr** erhoben. Möchtet ihr doch lieber einen Arbeitsdienst übernehmen, teilt uns das bitte mit.');
+    punkte.push(du('Ihr habt', 'Du hast') + ' im Mitgliedsantrag angegeben, keinen Arbeitsdienst zu leisten. Dafür wird ein zusätzlicher Vereinsbeitrag in Höhe von ' + euro + ' pro Jahr** erhoben. ' + du('Möchtet ihr doch lieber einen Arbeitsdienst übernehmen, teilt', 'Möchtest Du doch lieber einen Arbeitsdienst übernehmen, teile') + ' uns das bitte mit.');
   } else {
-    punkte.push('Mitglieder, die aus persönlichen, beruflichen oder gesundheitlichen Gründen keinen Arbeitsdienst leisten können, haben die Möglichkeit, dies unmittelbar mitzuteilen. In diesem Fall wird ein zusätzlicher Vereinsbeitrag erhoben – ' + (fall.typ === 'familie' ? 'für euch als Familie ' : fall.typ === 'jugend' ? 'für ermäßigte Mitglieder ab 16 Jahren ' : 'für euch ') + euro + ' pro Jahr**.');
+    punkte.push('Mitglieder, die aus persönlichen, beruflichen oder gesundheitlichen Gründen keinen Arbeitsdienst leisten können, haben die Möglichkeit, dies unmittelbar mitzuteilen. In diesem Fall wird ein zusätzlicher Vereinsbeitrag erhoben – ' + (fall.typ === 'familie' ? 'für euch als Familie ' : fall.typ === 'jugend' ? 'für ermäßigte Mitglieder ab 16 Jahren ' : du('für euch ', 'für Dich ')) + euro + ' pro Jahr**.');
     punkte.push('Der zusätzliche Beitrag von ' + euro + '** wird ebenfalls fällig, wenn der verpflichtende Arbeitsdienst im Laufe des Kalenderjahres nicht erbracht wurde.');
   }
   punkte.push({ t: 'unter Arbeitsdienste fallen:', unter: [
@@ -5017,15 +5018,15 @@ function sbBriefText(fall) {
   return [
   { zitat: '„Keiner von uns ist so stark wie wir alle zusammen.“ – Gemeinsamkeit und Engagement sind die Grundlage eines erfolgreichen Vereinslebens.' },
   { text: ['**' + (fall.anrede || 'Liebe Mitglieder,') + '**',
-    'zunächst möchten wir uns herzlich für eure Mitgliedschaft und eure Verbundenheit mit unserem Boulderverein bedanken. Nur durch eure Unterstützung, eure Begeisterung für den Bouldersport und euren Beitrag zum Vereinsleben kann unser Verein bestehen und sich weiterentwickeln.',
+    'zunächst möchten wir uns herzlich für ' + du('eure Mitgliedschaft und eure', 'Deine Mitgliedschaft und Deine') + ' Verbundenheit mit unserem Boulderverein bedanken. Nur durch ' + du('eure Unterstützung, eure Begeisterung für den Bouldersport und euren', 'Deine Unterstützung, Deine Begeisterung für den Bouldersport und Deinen') + ' Beitrag zum Vereinsleben kann unser Verein bestehen und sich weiterentwickeln.',
     'Leider stehen wir aktuell vor einer großen Herausforderung. Um unsere Gemeinnützigkeit dauerhaft zu erhalten, müssen wir sicherstellen, dass unsere Boulderhalle weiterhin der Allgemeinheit zugänglich ist. Dies gelingt jedoch nur, wenn die Öffnungszeiten zuverlässig durch freiwillige Mitglieder betreut werden.',
     'In den vergangenen Monaten hat sich gezeigt, dass sich nicht ausreichend Freiwillige für die notwendigen Hallendienste finden. Dadurch wird es zunehmend schwierig, den Betrieb der Halle in dem Umfang aufrechtzuerhalten, der für einen gemeinnützigen Verein erforderlich ist.',
     'Vor diesem Hintergrund wurde auf der letzten Jahreshauptversammlung folgender Beschluss gefasst:'],
     liste: punkte },
   { text: [
     'Diese Regelung dient nicht dazu, einzelne Mitglieder zu belasten, sondern soll sicherstellen, dass die notwendigen Aufgaben auf viele Schultern verteilt werden und die Boulderhalle weiterhin für die Allgemeinheit geöffnet bleiben kann. Nur wenn wir gemeinsam Verantwortung übernehmen, können wir den Vereinszweck erfüllen und den Fortbestand unseres Vereins langfristig sichern.',
-    'Wir bitten euch daher um Verständnis für diese Maßnahme und danken bereits heute allen Mitgliedern, die sich durch ihren Arbeitsdienst aktiv für den Verein engagieren. Euer Einsatz ist von unschätzbarem Wert und trägt wesentlich dazu bei, dass unsere Boulderhalle auch in Zukunft ein Ort für Sport, Begegnung und Gemeinschaft bleibt.',
-    'Vielen Dank für eure Unterstützung und eure Bereitschaft, unseren Verein gemeinsam zu stärken.',
+    'Wir bitten ' + du('euch', 'Dich') + ' daher um Verständnis für diese Maßnahme und danken bereits heute allen Mitgliedern, die sich durch ihren Arbeitsdienst aktiv für den Verein engagieren. ' + du('Euer', 'Dieser') + ' Einsatz ist von unschätzbarem Wert und trägt wesentlich dazu bei, dass unsere Boulderhalle auch in Zukunft ein Ort für Sport, Begegnung und Gemeinschaft bleibt.',
+    'Vielen Dank für ' + du('eure Unterstützung und eure', 'Deine Unterstützung und Deine') + ' Bereitschaft, unseren Verein gemeinsam zu stärken.',
     'Mit sportlichen Grüßen',
     '**Die Vorstandschaft**',
     '_des Bouldervereins_'] }
@@ -5060,6 +5061,8 @@ function sbBriefe() {
     var fall = { typ: typ, stand: e.stand || 'offen', betrag: ersatzBetrag(typ === 'kind' ? 'jugend' : typ) };
     fall.betragText = String(fall.betrag).replace('.', ',') + ' Euro';
     // Persoenliche Anrede: Familien mit Familiennamen, Einzelne mit Vornamen (ohne Geschlecht, das steht nicht in der Liste)
+    fall.du = !familie;
+    var du = (function(einzel) { return function(ihr, d) { return einzel ? d : ihr; }; })(fall.du);
     fall.anrede = familie ? 'Liebe Familie ' + m.nachname + ',' : (m.vorname ? 'Hallo ' + m.vorname + ',' : 'Liebe Mitglieder,');
     var strasse = mdWert(k, i, 'Adresse'), plz = mdWert(k, i, 'PLZ'), ort = mdWert(k, i, 'Ort');
     if (!strasse || !plz || !ort) { ohneAnschrift.push(mdName(k, i)); continue; }
@@ -5085,24 +5088,24 @@ function sbBriefe() {
       sort: dienstNorm(m.nachname + ' ' + m.vorname),
       anschrift: [familie ? 'Familie ' + m.nachname : mdName(k, i), familie ? 'z. Hd. ' + mdName(k, i) : '', strasse, plz + ' ' + ort].filter(function(x) { return x; }),
       abschnitte: sbBriefText(fall).concat([
-        { titel: 'Anleitung: Arbeitsdienst und eure Mitgliedsdaten', gross: true, neueSeite: true },
-        { titel: 'So tragt ihr euch für einen Arbeitsdienst ein', text: [
-          '1. Auf ' + SB_SEITE_DIENST + ' findet ihr unter „Hallendienst“ und „Helferdienste“ alle freien Termine. Termin aussuchen und mit Namen und E-Mail-Adresse eintragen.',
-          '2. Ihr bekommt eine Bestätigung per E-Mail. Über den Link darin könnt ihr euch bis ' + frist + ' Tage vor dem Dienst wieder austragen. Drei Tage vor dem Dienst erinnern wir euch.',
-          '3. Sind bei einem Helferdienst alle Plätze belegt, kommt ihr auf die Warteliste und rückt automatisch nach, wenn ein Platz frei wird.',
-          '4. Am Tag des Dienstes quittiert ihr ihn am iPad in der Halle: Namen antippen, unterschreiben, fertig. **Nur quittierte Dienste zählen.**',
+        { titel: 'Anleitung: Arbeitsdienst und ' + du('eure', 'Deine') + ' Mitgliedsdaten', gross: true, neueSeite: true },
+        { titel: du('So tragt ihr euch', 'So trägst Du Dich') + ' für einen Arbeitsdienst ein', text: [
+          '1. Auf ' + SB_SEITE_DIENST + ' ' + du('findet ihr', 'findest Du') + ' unter „Hallendienst“ und „Helferdienste“ alle freien Termine. Termin aussuchen und mit Namen und E-Mail-Adresse eintragen.',
+          '2. ' + du('Ihr bekommt', 'Du bekommst') + ' eine Bestätigung per E-Mail. Über den Link darin ' + du('könnt ihr euch', 'kannst Du Dich') + ' bis ' + frist + ' Tage vor dem Dienst wieder austragen. Drei Tage vor dem Dienst erinnern wir ' + du('euch', 'Dich') + '.',
+          '3. Sind bei einem Helferdienst alle Plätze belegt, ' + du('kommt ihr auf die Warteliste und rückt', 'kommst Du auf die Warteliste und rückst') + ' automatisch nach, wenn ein Platz frei wird.',
+          '4. Am Tag des Dienstes ' + du('quittiert ihr', 'quittierst Du') + ' ihn am iPad in der Halle: Namen antippen, unterschreiben, fertig. **Nur quittierte Dienste zählen.**',
           'Die Regelung gilt ab dem Kalenderjahr ' + ueb.startJahr + '.'] }
       ]).concat(fall.stand === 'befreit' ? [] : [
         { titel: 'Zusätzlichen Beitrag statt Arbeitsdienst wählen', text: [
           (fall.stand === 'gewaehlt'
-            ? 'Bei euch ist bereits vermerkt, dass ihr statt des Arbeitsdienstes den zusätzlichen Beitrag von ' + fall.betragText + ' pro Jahr zahlt. Das könnt ihr jederzeit selbst wieder ändern'
+            ? du('Bei euch ist bereits vermerkt, dass ihr', 'Bei Dir ist bereits vermerkt, dass Du') + ' statt des Arbeitsdienstes den zusätzlichen Beitrag von ' + fall.betragText + ' pro Jahr ' + du('zahlt. Das könnt ihr', 'zahlst. Das kannst Du') + ' jederzeit selbst wieder ändern'
             : 'Wer keinen Arbeitsdienst leisten kann oder möchte, kann den zusätzlichen Beitrag von ' + fall.betragText + ' pro Jahr direkt selbst wählen – und die Wahl jederzeit wieder zurücknehmen') +
           ': auf ' + SB_SEITE_DATEN + ' im Abschnitt „Arbeitsdienst“. Der Beitrag wird dann jährlich per Lastschrift eingezogen.'] }
       ]).concat([
-        { titel: 'Eure Daten bei uns', text: ['Diese Angaben haben wir zu eurer Mitgliedschaft gespeichert. Bitte prüft, ob alles stimmt:'], daten: daten },
+        { titel: du('Eure', 'Deine') + ' Daten bei uns', text: ['Diese Angaben haben wir zu ' + du('eurer Mitgliedschaft gespeichert. Bitte prüft', 'Deiner Mitgliedschaft gespeichert. Bitte prüfe') + ', ob alles stimmt:'], daten: daten },
         { titel: 'Daten selbst ändern', text: [
-          'Stimmt etwas nicht mehr, könnt ihr es selbst ändern: ' + SB_SEITE_DATEN + '. Zur Anmeldung gebt ihr Name, Geburtsdatum, Mobilnummer und die letzten vier Stellen der IBAN so an, wie sie oben stehen. Wir schicken dann einen Link an die hinterlegte E-Mail-Adresse.',
-          'Ist die E-Mail-Adresse oben falsch oder fehlt sie, schreibt uns bitte kurz: ' + VEREIN_EMAIL_FALLBACK] }
+          'Stimmt etwas nicht mehr, ' + du('könnt ihr', 'kannst Du') + ' es selbst ändern: ' + SB_SEITE_DATEN + '. Zur Anmeldung ' + du('gebt ihr', 'gibst Du') + ' Name, Geburtsdatum, Mobilnummer und die letzten vier Stellen der IBAN so an, wie sie oben stehen. Wir schicken dann einen Link an die hinterlegte E-Mail-Adresse.',
+          'Ist die E-Mail-Adresse oben falsch oder fehlt sie, ' + du('schreibt', 'schreibe') + ' uns bitte kurz: ' + VEREIN_EMAIL_FALLBACK] }
       ])
     });
   }
