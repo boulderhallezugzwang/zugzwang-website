@@ -4944,7 +4944,7 @@ function mdEmailBestaetigen(t) {
 // SERIENBRIEF an alle Mitglieder mit Jahreskarte
 // ═══════════════════════════════════════════════════
 // Menue "Serienbrief" in der Mitgliederliste. Erzeugt ein Google-Dokument (A4, Anschrift
-// passend fuers Fensterkuvert) mit einem Brief je Einzelmitglied bzw. je Familie:
+// passend fuers Fensterkuvert) mit einem zweiseitigen Brief je Einzelmitglied bzw. je Familie:
 // wie man sich zum Dienst anmeldet, welche Daten wir gespeichert haben und wo man sie aendert.
 // Nicht angeschrieben: Foerdermitglieder (keine Jahreskarte) und Gekuendigte.
 // sbBriefe() liefert nur Daten (testbar), sbDokument() setzt sie ins Dokument.
@@ -4965,6 +4965,7 @@ function sbBriefe() {
   var einheit = {};
   ueb.einheiten.forEach(function(e) { einheit[e.row] = e; });
   var leer = function(v) { return v ? v : '– (bitte ergänzen)'; };
+  var frist = dienstAustragenTage(), sperre = dienstHdSperreTage(), limit = dienstLimit();
   var briefe = [], ohneAnschrift = [], unklar = ueb.unklar.map(function(u) { return u.vorname + ' ' + u.nachname; });
 
   for (var i = 0; i < k.liste.length; i++) {
@@ -4990,6 +4991,7 @@ function sbBriefe() {
     else regel = (familie ? 'Für Euch als Familie genügt ein Dienst pro Jahr, egal wer ihn übernimmt.' : 'Für Dich heißt das: ein Dienst pro Jahr.') +
       (betrag > 0 ? ' Wer keinen Dienst leistet, zahlt am Jahresende einen Ersatzbeitrag – für ' + T('Dich', 'Euch') + ' wären das ' + euro + '.' : '');
 
+    var eu = function(t) { return String(ersatzBetrag(t)).replace('.', ',') + ' €'; };
     var daten = [
       ['Name', mdName(k, i)],
       ['Anschrift', strasse + ', ' + plz + ' ' + ort],
@@ -5013,11 +5015,31 @@ function sbBriefe() {
       betreff: T('Dein', 'Euer') + ' Dienst für den Verein ab ' + ueb.startJahr + ' – und ' + T('Deine', 'Eure') + ' Mitgliedsdaten',
       anrede: familie ? 'Hallo ' + m.vorname + ', hallo Familie ' + m.nachname + ',' : 'Hallo ' + m.vorname + ',',
       abschnitte: [
-        { text: ['unsere Boulderhalle lebt davon, dass alle mit anpacken. Ab ' + ueb.startJahr + ' leistet deshalb jedes Mitglied mit Jahreskarte einen Hallen- oder Helferdienst pro Kalenderjahr. ' + regel] },
-        { titel: 'So ' + T('meldest Du Dich', 'meldet Ihr Euch') + ' zum Dienst an', text: [
-          '1. ' + T('Öffne', 'Öffnet') + ' ' + SB_SEITE_DIENST + ' und ' + T('geh', 'geht') + ' zu „Hallendienst“ oder „Helferdienste“.',
-          '2. ' + T('Such Dir', 'Sucht Euch') + ' einen freien Termin aus und ' + T('trag Dich', 'tragt Euch') + ' mit Namen und E-Mail-Adresse ein. Hallendienst ist die Aufsicht während der Öffnungszeiten, Helferdienste sind Arbeitseinsätze rund um die Halle.',
-          '3. Am Tag des Dienstes ' + T('quittierst Du', 'quittiert Ihr') + ' ihn am iPad in der Halle mit einer Unterschrift. Erst der quittierte Dienst zählt.'] },
+        { text: ['unsere Boulderhalle lebt davon, dass alle mit anpacken. Ab ' + ueb.startJahr + ' leistet deshalb jedes Mitglied mit Jahreskarte einen Hallen- oder Helferdienst pro Kalenderjahr. ' + regel,
+          'In diesem Brief ' + T('findest Du', 'findet Ihr') + ', wie das Ganze abläuft, welche Daten wir zu ' + T('Deiner', 'Eurer') + ' Mitgliedschaft gespeichert haben und wie ' + T('Du', 'Ihr') + ' sie selbst ' + T('ändern kannst', 'ändern könnt') + '.'] },
+        { titel: 'Ablauf eines Dienstes', text: [
+          '1. Eintragen auf der Vereinsseite ' + SB_SEITE_DIENST + ' (Hallendienst oder Helferdienst). Eintragen können sich nur Mitglieder.',
+          '2. Bestätigungsmail mit Link zum Austragen (bis ' + frist + ' Tage vor dem Dienst).',
+          '3. Erinnerung drei Tage vor dem Dienst.',
+          '4. Am Tag des Dienstes am iPad in der Halle quittieren: eigenen Namen antippen, unterschreiben, fertig. Das geht nur am Tag des Dienstes ab Dienstbeginn.',
+          '5. Vergessen zu quittieren? Kurz beim Vorstand melden, er trägt den Dienst nach.'] },
+        { titel: 'Ersatzbeitrag ab ' + ueb.startJahr, liste: [
+          'Pro Kalenderjahr ein Hallen- oder Helferdienst je Erwachsenem, je Familie und je ermäßigtem Mitglied ab 16.',
+          'Wer keinen Dienst leistet, zahlt: Erwachsene ' + eu('erwachsen') + ', Familie ' + eu('familie') + ' pauschal, ermäßigt ab 16 (Schüler, Studenten, Jugendliche) ' + eu('jugend') + '.',
+          'Keine Pflicht: unter 16, Fördermitglieder, Eintritt ab 1. November (im Eintrittsjahr), vom Vorstand Befreite. Wer beim Eintritt noch keine 16 ist, ist im Eintrittsjahr frei.',
+          'Wer im Antrag „Ersatzbeitrag“ gewählt hat, zahlt jedes Jahr und muss keinen Dienst leisten. Die Wahl gilt, bis sie beim Vorstand geändert wird.',
+          'Nur quittierte Dienste zählen. Jeder Dienst gehört zu dem Jahr, in dem er stattfindet; am 1. Januar beginnt die Zählung wieder bei 0.',
+          'Die Beitragsordnung steht auf zugzwang-auerbach.de/info.html (Tab „Beitragsordnung“).'] },
+        { titel: 'Hallendienst, Helferdienste und Warteliste', neueSeite: true, liste: [
+          'Hallendienst ist die Aufsicht während der Öffnungszeiten. Ein Helferdienst ist ein Arbeitseinsatz mit festgelegter Helferzahl.',
+          'Sind bei einem Helferdienst alle Plätze belegt, kommt man auf die Warteliste und rückt automatisch nach, wenn ein Platz frei wird. Solange zählt der Dienst noch nicht.',
+          'Austragen geht per Link in der Bestätigungsmail, bis ' + frist + ' Tage vor dem Dienst. Danach bitte direkt beim Vorstand melden.',
+          'Wer sich im Jahr schon ' + limit + '-mal für einen Dienst gemeldet hat, lässt anderen den Vortritt: Weitere Hallendienste lassen sich dann erst ' + sperre + ' Tage vor dem Termin übernehmen, falls er noch frei ist. Bei Helferdiensten ist man herzlich willkommen, belegt aber keinen der Helferplätze.'].filter(function(x) { return limit > 0 || x.indexOf('Vortritt') === -1; }) },
+        { titel: 'Erinnerungen per E-Mail', liste: [
+          'Drei Tage vor jedem Hallen- und Helferdienst an die Eingetragenen.',
+          'Anfang April, August und Oktober ein Zwischenstand an alle mit Dienstpflicht, ab ' + ueb.startJahr + '.',
+          'Am 2. Januar eine Mail an alle ohne Dienst im Vorjahr, bevor der Ersatzbeitrag eingezogen wird – erstmals am 2. Januar ' + (ueb.startJahr + 1) + '.',
+          'Sagt der Vorstand einen Dienst ab, bekommen die Eingetragenen eine Mail. Ein abgesagter Termin zählt nicht als Dienst.'] },
         { titel: T('Deine', 'Eure') + ' Daten bei uns', text: ['Diese Angaben haben wir zu ' + T('Deiner', 'Eurer') + ' Mitgliedschaft gespeichert. Bitte ' + T('prüfe', 'prüft') + ', ob alles stimmt:'], daten: daten },
         { titel: 'Daten selbst ändern', text: [
           'Stimmt etwas nicht mehr, ' + T('kannst Du', 'könnt Ihr') + ' es selbst ändern: ' + SB_SEITE_DATEN + '. Zur Anmeldung ' + T('gibst Du', 'gebt Ihr') + ' Name, Geburtsdatum, Mobilnummer und die letzten vier Stellen der IBAN so an, wie sie oben stehen. Wir schicken dann einen Link an die hinterlegte E-Mail-Adresse.',
@@ -5056,8 +5078,10 @@ function sbDokument(briefe, titel) {
     absatz(b.betreff, 11, { fett: true, nach: 12 });
     absatz(b.anrede, 10, { nach: 6 });
     b.abschnitte.forEach(function(a) {
-      if (a.titel) absatz(a.titel, 10, { fett: true, vor: 6, nach: 3 });
-      a.text.forEach(function(t) { absatz(t, 10); });
+      if (a.neueSeite) body.appendPageBreak();
+      if (a.titel) absatz(a.titel, 10, { fett: true, vor: a.neueSeite ? 0 : 6, nach: 3 });
+      (a.text || []).forEach(function(t) { absatz(t, 10); });
+      (a.liste || []).forEach(function(t) { absatz('•  ' + t, 10, { nach: 3 }).setIndentStart(12).setIndentFirstLine(0); });
       if (a.daten) {
         var tab = body.appendTable(a.daten);
         tab.setBorderWidth(0);

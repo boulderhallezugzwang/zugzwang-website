@@ -729,12 +729,12 @@ const fz=B('Zeller');
 ok(fz.anschrift.join('|')==='Familie Zeller|z. Hd. Anna Zeller|Weg 1|91275 Auerbach'&&/Ben Zeller, geb\. 01\.01\.2015/.test(txt(fz))&&!/Cleo/.test(txt(fz))&&/Für Euch als Familie genügt ein Dienst/.test(txt(fz))&&/100 €/.test(txt(fz)),'Serienbrief Familie: ein Brief, Angehoerige aufgefuehrt (ohne Gekuendigte), Ihr-Form, Familienbetrag');
 ok(/endet auf 3000/.test(txt(fz))&&!txt(fz).includes('DE89370400440532013000')&&/keine Bankverbindung hinterlegt/.test(txt(B('Adler')))&&/bitte ergänzen/.test(txt(B('Adler'))),'Serienbrief: IBAN nur mit Endziffern, fehlende Angaben markiert');
 ok(/ein Dienst pro Jahr/.test(txt(B('Adler')))&&/100 €/.test(txt(B('Adler')))&&/Ersatzbeitrag statt des Dienstes gewählt \(40 €/.test(txt(B('Stud')))&&/erst mit 16 Jahren/.test(txt(B('Klein')))&&/vom Dienst befreit/.test(txt(B('Bef'))),'Serienbrief: Dienst-Absatz passt zu Erwachsenem, gewaehltem Ersatzbeitrag, Kind und Befreitem');
-ok(/meine-daten\.html/.test(txt(fz))&&/verein\.html/.test(txt(fz))&&/2027/.test(fz.betreff),'Serienbrief: nennt Dienst-Seite, Meine Daten und Startjahr');
+ok(/Warteliste und rückt automatisch nach/.test(txt(fz))&&/bis 3 Tage vor dem Dienst/.test(txt(fz))&&/erst 5 Tage vor dem Termin/.test(txt(fz))&&/2\. Januar 2028/.test(txt(fz))&&fz.abschnitte.filter(a=>a.neueSeite).length===1&&/meine-daten\.html/.test(txt(fz))&&/verein\.html/.test(txt(fz))&&/2027/.test(fz.betreff),'Serienbrief: Regeln aus dem Aenderungs-Dokument auf Seite 2, nennt Dienst-Seite, Meine Daten und Startjahr');
 // Dokument: Aufrufe mitschneiden
 const ops=[]; const el=()=>new Proxy({},{get:(t,n)=>n==='getText'?()=>'':n==='getType'?()=>'P':n==='getNumRows'?()=>0:(...a)=>{ops.push(n);return el();}});
 sc.DocumentApp={HorizontalAlignment:{LEFT:1,RIGHT:2},ElementType:{PARAGRAPH:'P'},create(t){ops.push('create:'+t);return{getBody(){return new Proxy({},{get:(t2,n)=>n==='getNumChildren'?()=>2:n==='getChild'?()=>el():(...a)=>{ops.push(n+(n==='appendParagraph'?':'+a[0]:''));return el();}})},saveAndClose(){ops.push('save')},getUrl(){return 'https://docs.example/1'}};}};
 const url=vm.runInContext('sbDokument',sc)(sb.briefe,'Test');
-ok(url==='https://docs.example/1'&&ops.filter(o=>o==='appendPageBreak').length===4&&ops.filter(o=>o==='appendTable').length===5&&ops.includes('appendParagraph:Familie Zeller')&&ops.includes('save'),'Serienbrief: Dokument mit Seitenumbruch zwischen den Briefen');
+ok(url==='https://docs.example/1'&&ops.filter(o=>o==='appendPageBreak').length===9&&ops.filter(o=>o==='appendTable').length===5&&ops.includes('appendParagraph:Familie Zeller')&&ops.includes('save'),'Serienbrief: Dokument mit zwei Seiten je Brief');
 if(process.env.SB_VORSCHAU) fs.writeFileSync(process.env.SB_VORSCHAU,JSON.stringify(sb.briefe));
 }
 
