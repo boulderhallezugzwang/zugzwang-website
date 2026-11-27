@@ -29,11 +29,6 @@ function onOpen() {
   ui.createMenu('Verteiler')
     .addItem('E-Mail-Verteiler abgleichen…', 'verteilerAbgleichen')
     .addToUi();
-
-  ui.createMenu('Serienbrief')
-    .addItem('Jahreskarte: Probe (3 Briefe)', 'sbProbe')
-    .addItem('Jahreskarte: alle Briefe erzeugen', 'sbAlle')
-    .addToUi();
 }
 
 // ═══════════════════════════════════════════════════

@@ -5100,9 +5100,9 @@ function sbDokument(briefe, titel) {
   briefe.forEach(function(b, n) {
     if (n > 0) body.appendPageBreak();
     // Briefkopf; der Abstand danach schiebt die Anschrift ins Fenster (45 mm von oben)
-    absatz('BOULDERVEREIN ZUGZWANG E.V.', 15, { fett: true, nach: 68 });   // nicht kuerzen: Fensterposition
-    absatz(SB_ABSENDER, 7, { unterstrichen: true, farbe: '#444444', nach: 6 });
-    b.anschrift.forEach(function(zeile, z) { absatz(zeile, 11, { nach: z === b.anschrift.length - 1 ? 26 + (4 - b.anschrift.length) * 14 : 0 }); });
+    absatz('BOULDERVEREIN ZUGZWANG E.V.', 15, { fett: true, nach: 78 });   // nicht kuerzen: Absenderzeile beginnt so bei ca. 47 mm (Fenster 45–90 mm)
+    absatz(SB_ABSENDER, 7, { nach: 6 });                                  // im Adressfeld: nicht unterstrichen, schwarz (Vorgabe Versender)
+    b.anschrift.forEach(function(zeile, z) { absatz(zeile, 11, { nach: z === b.anschrift.length - 1 ? 16 + (4 - b.anschrift.length) * 14 : 0 }); });
     absatz('Auerbach, ' + datum, 10, { rechts: true, nach: 8 });
     b.abschnitte.forEach(function(a) {
       if (a.neueSeite) body.appendPageBreak();
@@ -5134,21 +5134,20 @@ function sbDokument(briefe, titel) {
   return doc.getUrl();
 }
 
+// Kein Menue (Detlef, 27.11.2026: wird selten gebraucht): sbProbe / sbAlle im Skript-Editor
+// auswaehlen und ausfuehren; Link und Listen stehen im Ausfuehrungsprotokoll.
 function sbErzeuge(nurProbe) {
-  var ui = SpreadsheetApp.getUi();
   var d = sbBriefe();
-  if (!d.briefe.length) { ui.alert('Serienbrief', 'Keine Mitglieder mit Jahreskarte und Anschrift gefunden.', ui.ButtonSet.OK); return; }
+  if (!d.briefe.length) { Logger.log('Serienbrief: keine Mitglieder mit Jahreskarte und Anschrift gefunden.'); return; }
   var briefe = nurProbe ? d.briefe.slice(0, 3) : d.briefe;
   var url = sbDokument(briefe, 'Serienbrief Jahreskarte ' + Utilities.formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd HH:mm') + (nurProbe ? ' (Probe)' : ''));
-  var esc = function(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
-  var html = '<div style="font-family:Arial,sans-serif;font-size:13px;line-height:1.5">' +
-    '<p><b>' + briefe.length + ' Brief' + (briefe.length === 1 ? '' : 'e') + '</b> erzeugt' + (nurProbe ? ' (Probe – insgesamt wären es ' + d.briefe.length + ')' : '') + '.</p>' +
-    '<p><a href="' + url + '" target="_blank">Dokument öffnen</a></p>' +
-    (d.ohneAnschrift.length ? '<p><b>Ohne vollständige Anschrift – kein Brief:</b><br>' + d.ohneAnschrift.map(esc).join('<br>') + '</p>' : '') +
-    (d.unter16.length ? '<p><b>Unter 16 – vorerst kein Brief:</b><br>' + d.unter16.map(esc).join('<br>') + '</p>' : '') +
-    (d.unklar.length ? '<p><b>Familie nicht zuzuordnen – stehen in keinem Brief:</b><br>' + d.unklar.map(esc).join('<br>') + '</p>' : '') +
-    '<p style="color:#666">Das Dokument enthält persönliche Daten. Bitte nach dem Drucken löschen oder nicht freigeben.</p></div>';
-  ui.showModalDialog(HtmlService.createHtmlOutput(html).setWidth(420).setHeight(360), 'Serienbrief Jahreskarte');
+  Logger.log(briefe.length + ' Brief(e) erzeugt' + (nurProbe ? ' (Probe – insgesamt wären es ' + d.briefe.length + ')' : '') + ': ' + url);
+  if (d.ohneAnschrift.length) Logger.log('Ohne vollständige Anschrift – kein Brief: ' + d.ohneAnschrift.join(', '));
+  if (d.unter16.length) Logger.log('Unter 16 – vorerst kein Brief: ' + d.unter16.join(', '));
+  if (d.unklar.length) Logger.log('Familie nicht zuzuordnen – stehen in keinem Brief: ' + d.unklar.join(', '));
+  Logger.log('Das Dokument enthält persönliche Daten – nach dem Versand löschen, nicht freigeben.');
+  return url;
 }
+
 function sbProbe() { sbErzeuge(true); }
 function sbAlle() { sbErzeuge(false); }
