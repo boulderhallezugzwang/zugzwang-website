@@ -227,7 +227,6 @@ function doPost(e) {
 
     // Oeffentlich: Mitglieder aendern ihre eigenen Daten (Zugang per Link)
     if (action === 'mdAnfrage') return jsonResponse(mdAnfrage(body));
-    if (action === 'mdDirekt') return jsonResponse(mdDirekt(body));
     if (action === 'mdEinloesen') return jsonResponse(mdEinloesen(body.t));
     if (action === 'mdLaden') return jsonResponse(mdLaden(body.t));
     if (action === 'mdSpeichern') return jsonResponse(mdSpeichern(body));
@@ -4246,9 +4245,9 @@ function ghDatei(d) {
 // ═══════════════════════════════════════════════════
 // MEINE DATEN: Mitglieder aendern ihre Daten selbst
 // ═══════════════════════════════════════════════════
-// Zugang: Name + Geburtsdatum + hinterlegte E-Mail → Link per Mail (60 Min.).
-// Ersatzweg ohne E-Mail: Name + Geburtsdatum + Mobilnummer + letzte 4 Stellen
-// der IBAN. Aenderungen stehen sofort in der Liste; Vorstand und Mitglied
+// Zugang: Name + Geburtsdatum + Mobilnummer + letzte 4 Stellen der IBAN → Link
+// an die hinterlegte E-Mail-Adresse (60 Min., einmal gueltig). Fehlversuche gehen
+// als Mail an den Vorstand. Aenderungen stehen sofort in der Liste; Vorstand und Mitglied
 // bekommen eine Mail. Eine neue E-Mail-Adresse gilt erst nach Bestaetigung.
 
 var MD_TAB = 'Datenlinks';
@@ -4418,28 +4417,85 @@ function mdPerson(d) {
   return { vorname: vor, nachname: nach, key: dienstMitgliedKey(nach, vor, geb) };
 }
 
-// Link per Mail an die hinterlegte Adresse. Passt etwas nicht, sagt die Antwort das sofort –
-// aber nicht, welche Angabe falsch ist (sonst liessen sich E-Mail-Adressen durchprobieren).
+// Anmeldung: Name, Geburtsdatum, Mobilnummer und die letzten 4 Stellen der IBAN. Stimmt alles,
+// geht der Link an die HINTERLEGTE E-Mail-Adresse – nie an eine frei angegebene. Geprueft wird
+// nur, was in der Liste steht (ohne hinterlegte IBAN bzw. Mobilnummer entfaellt diese Pruefung).
+// Passt etwas nicht, erfaehrt die Person nicht, was – der Vorstand bekommt eine Mail mit dem Grund.
 function mdAnfrage(d) {
   var p = mdPerson(d);
-  var email = mdText(d && d.email, 200);
-  if (!p || !email || !maIsEmail(email)) return { error: 'Bitte fülle alle Felder aus.' };
-  if (!mdBremse('a|' + p.key)) return { error: 'Zu viele Anfragen. Bitte versuche es in einer Stunde noch einmal.' };
+  var mobil = mdText(d && d.mobil, 40) || '';
+  var iban4 = mdIbanSauber(d && d.iban4);
+  if (!p) return { error: 'Bitte gib Vorname, Nachname und Geburtsdatum an.' };
+  if (iban4 && !/^[A-Z0-9]{4}$/.test(iban4)) return { error: 'Bitte gib genau die letzten 4 Stellen der IBAN an.' };
+  if (!mdBremse('a|' + p.key)) return { error: 'Zu viele Versuche. Bitte versuche es in einer Stunde noch einmal oder melde Dich beim Vorstand: ' + VEREIN_EMAIL_FALLBACK };
   var k = mdKontext();
   var i = mdIndex(k, p.key);
+  var grund = [], wer = p.vorname + ' ' + p.nachname;
   if (i >= 0) {
-    var ziel = k.liste[i].email || k.liste[mdHaupt(k, i)].email;
-    if (maIsEmail(ziel) && dienstNorm(ziel) === dienstNorm(email)) {
+    wer = mdName(k, i);
+    var h = mdHaupt(k, i);
+    var telEigen = mdWert(k, i, 'Telefon Mobil'), telHaupt = h !== i ? mdWert(k, h, 'Telefon Mobil') : '';
+    var telDa = String(telEigen + telHaupt).replace(/\D/g, '').length >= 7;
+    var telOk = !telDa || mdTelGleich(mobil, telEigen) || mdTelGleich(mobil, telHaupt);
+    var iban = mdIbanSauber(k.liste[i].iban) || mdIbanSauber(k.liste[h].iban);
+    var ibanDa = iban.length >= 8;
+    var ibanOk = !ibanDa || iban.slice(-4) === iban4;
+    var ziel = k.liste[i].email || k.liste[h].email;
+    if (telOk && ibanOk && maIsEmail(ziel)) {
       var token = mdTokenAnlegen('link', p.key, MD_GUELTIG_MIN, { weg: 'E-Mail-Link' });
       helferMail(ziel, 'Dein Link zu Deinen Mitgliedsdaten',
         'Hallo ' + k.liste[i].vorname + ',\n\n' +
         'über diesen Link kannst Du Deine Mitgliedsdaten ansehen und ändern:\n\n' +
         MD_SEITE + '?t=' + token + '\n\n' +
         'Der Link gilt ' + MD_GUELTIG_MIN + ' Minuten und lässt sich nur einmal öffnen. Wenn Du ihn nicht angefordert hast, kannst Du diese Mail einfach ignorieren – ohne den Link ändert sich nichts.');
-      return { ok: true };
+      return { ok: true, an: mdEmailMaske(ziel) };
     }
+    if (!telOk) grund.push(mobil ? 'Mobilnummer passt nicht' : 'Mobilnummer nicht angegeben');
+    if (!ibanOk) grund.push(iban4 ? 'IBAN-Endziffern passen nicht' : 'IBAN-Endziffern nicht angegeben');
+    if (!maIsEmail(ziel)) grund.push('keine gültige E-Mail-Adresse hinterlegt');
+    try { mdTab(MD_LOG_TAB, MD_LOG_HEADERS).appendRow([new Date(), sheetSafe(wer), 'Anmeldung abgelehnt', '', grund.join(', '), '']); } catch (eLog) {}
+  } else {
+    grund.push('Name und Geburtsdatum stehen so nicht in der Mitgliederliste');
   }
-  return { error: 'Die Angaben passen nicht zu unseren Daten. Bitte prüfe Schreibweise, Geburtsdatum und E-Mail-Adresse. Wenn Du eine neue E-Mail-Adresse hast, nutze „Ich komme nicht mehr an meine E-Mail-Adresse“.' };
+  mdAnmeldeAlarm(p.key, wer, dienstDatumDE(d.geburtsdatum), mobil, grund, i >= 0);
+  return { error: 'Das hat leider nicht geklappt – die Angaben passen nicht zu unseren Daten. Der Vorstand wurde informiert. Du kannst es noch einmal versuchen oder Dich direkt melden: ' + VEREIN_EMAIL_FALLBACK };
+}
+
+// "eva@example.org" -> "e…@example.org": zeigt, wohin der Link ging, ohne die Adresse zu verraten
+function mdEmailMaske(email) {
+  var e = String(email || '').trim();
+  var at = e.lastIndexOf('@');
+  return at < 1 ? '' : e.charAt(0) + '…' + e.slice(at);
+}
+
+// Mail an den Vorstand bei fehlgeschlagener Anmeldung: hoechstens eine je Person und Stunde,
+// insgesamt hoechstens MD_ALARM_MAX je Stunde (sonst liesse sich das Postfach fluten).
+var MD_ALARM_MAX = 30;
+function mdAnmeldeAlarm(key, wer, geburt, mobil, grund, bekannt) {
+  try {
+    var cache = CacheService.getScriptCache();
+    var kPerson = 'mdal_' + mdHash(key).slice(0, 24);
+    if (cache.get(kPerson)) return;
+    var n = parseInt(cache.get('mdal_gesamt') || '0', 10) || 0;
+    if (n >= MD_ALARM_MAX) return;
+    cache.put(kPerson, '1', 3600);
+    cache.put('mdal_gesamt', String(n + 1), 3600);
+    var an = getConfigValue('notify_datenaenderung_email') || getConfigValue('notify_mitgliedsantrag_email') || VEREIN_EMAIL_FALLBACK;
+    MailApp.sendEmail({
+      to: an, name: 'Zugzwang Website',
+      subject: 'ACHTUNG: Anmeldung bei „Meine Daten“ fehlgeschlagen – ' + wer,
+      body: 'Jemand hat versucht, sich auf der Website bei „Meine Daten“ anzumelden, und wurde abgewiesen. Es wurde kein Link verschickt und nichts geändert.\n\n' +
+        'Angegeben wurde:\n' +
+        '• Name: ' + wer + (bekannt ? '' : ' (so nicht in der Mitgliederliste)') + '\n' +
+        '• Geburtsdatum: ' + (geburt || '–') + '\n' +
+        '• Mobilnummer: ' + (mobil || '–') + '\n\n' +
+        'Grund: ' + grund.join(', ') + '\n\n' +
+        'Meist ist es ein Tippfehler oder ein veralteter Eintrag in der Mitgliederliste (z. B. alte Mobilnummer oder alte Bankverbindung). Bitte prüft den Eintrag und meldet Euch bei dem Mitglied. Kommt Euch der Versuch seltsam vor, sprecht das Mitglied bitte direkt an.\n\n' +
+        'Für weitere Fehlversuche derselben Person kommt in der nächsten Stunde keine weitere Mail.'
+    });
+  } catch (e) {
+    console.error('Meine Daten: Alarm-Mail fehlgeschlagen: ' + e);
+  }
 }
 
 // Vergleicht eine eingegebene Nummer grosszuegig mit dem Eintrag in der Liste: dort fehlt
@@ -4459,53 +4515,6 @@ function mdTelGleich(eingabe, zelle) {
     if (lang.slice(-kurz.length) === kurz) return true;
   }
   return false;
-}
-
-// Ersatzweg, wenn die hinterlegte E-Mail-Adresse nicht mehr erreichbar ist: Mobilnummer +
-// letzte 4 Stellen der IBAN. Das oeffnet die Daten nicht direkt – der Link geht an eine
-// Adresse, die die Person angibt, und die bisher hinterlegte Adresse bekommt einen Hinweis.
-function mdDirekt(d) {
-  var p = mdPerson(d);
-  var mobil = dienstNormTel(d && d.mobil);
-  var iban4 = mdIbanSauber(d && d.iban4);
-  var email = mdText(d && d.email, 200);
-  if (!p || !mobil || !/^[A-Z0-9]{4}$/.test(iban4) || !email || !maIsEmail(email)) return { error: 'Bitte fülle alle Felder aus.' };
-  if (!mdBremse('d|' + p.key)) return { error: 'Zu viele Versuche. Bitte versuche es in einer Stunde noch einmal oder melde Dich beim Vorstand.' };
-  var k = mdKontext();
-  var i = mdIndex(k, p.key);
-  if (i >= 0) {
-    var h = mdHaupt(k, i);
-    var telEigen = mdWert(k, i, 'Telefon Mobil'), telHaupt = mdWert(k, h, 'Telefon Mobil');
-    var telOk = mdTelGleich(d.mobil, telEigen) || (h !== i && mdTelGleich(d.mobil, telHaupt));
-    var iban = mdIbanSauber(k.liste[i].iban) || mdIbanSauber(k.liste[h].iban);
-    var ibanOk = iban.length >= 8 && iban.slice(-4) === iban4;
-    if (telOk && ibanOk) {
-      var bisher = k.liste[i].email || k.liste[h].email;
-      var weg = 'Mobilnummer + IBAN-Endziffern, Link an ' + email;
-      var token = mdTokenAnlegen('link', p.key, MD_GUELTIG_MIN, { weg: weg });
-      helferMail(email, 'Dein Link zu Deinen Mitgliedsdaten',
-        'Hallo ' + k.liste[i].vorname + ',\n\n' +
-        'über diesen Link kannst Du Deine Mitgliedsdaten ansehen und ändern:\n\n' +
-        MD_SEITE + '?t=' + token + '\n\n' +
-        'Der Link gilt ' + MD_GUELTIG_MIN + ' Minuten und lässt sich nur einmal öffnen. Wenn Du ihn nicht angefordert hast, kannst Du diese Mail einfach ignorieren – ohne den Link ändert sich nichts.\n\n' +
-        'Für Deine Mitgliedschaft ist weiterhin die bisherige E-Mail-Adresse hinterlegt. Wenn wir Dir künftig an diese Adresse schreiben sollen, trage sie bitte in Deinen Daten ein.');
-      if (maIsEmail(bisher) && dienstNorm(bisher) !== dienstNorm(email)) {
-        helferMail(bisher, 'Zugang zu Deinen Mitgliedsdaten angefordert',
-          'Hallo ' + k.liste[i].vorname + ',\n\n' +
-          'gerade wurde ein Link zu Deinen Mitgliedsdaten angefordert – nicht an diese Adresse, sondern an ' + email + '. Dafür wurden Deine Mobilnummer und die letzten Stellen der IBAN angegeben.\n\n' +
-          'Wenn Du das selbst warst, musst Du nichts tun. Wird über den Link etwas geändert, bekommst Du dazu noch eine Mail.\n\n' +
-          'Falls Du das nicht warst, melde Dich bitte gleich bei uns: ' + VEREIN_EMAIL_FALLBACK);
-      }
-      try { mdTab(MD_LOG_TAB, MD_LOG_HEADERS).appendRow([new Date(), sheetSafe(mdName(k, i)), 'Ersatzweg: Link verschickt', sheetSafe(bisher), sheetSafe(email), 'Mobilnummer + IBAN-Endziffern']); } catch (eLog2) {}
-      return { ok: true };
-    }
-    // Fuer den Vorstand festhalten, woran es lag – die Person selbst erfaehrt das nicht
-    var grund = [];
-    if (!telOk) grund.push(!telEigen && !telHaupt ? 'keine Mobilnummer hinterlegt' : 'Mobilnummer passt nicht');
-    if (!ibanOk) grund.push(iban.length < 8 ? 'keine IBAN hinterlegt' : 'IBAN-Endziffern passen nicht');
-    try { mdTab(MD_LOG_TAB, MD_LOG_HEADERS).appendRow([new Date(), sheetSafe(mdName(k, i)), 'Ersatzweg abgelehnt', '', grund.join(', '), 'Mobilnummer + IBAN-Endziffern']); } catch (eLog) {}
-  }
-  return { error: 'Die Angaben passen nicht zu unseren Daten. Bitte prüfe sie oder melde Dich beim Vorstand: ' + VEREIN_EMAIL_FALLBACK };
 }
 
 // ── Daten anzeigen ──

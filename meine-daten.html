@@ -149,23 +149,19 @@
   <!-- Schritt 1: Link anfordern -->
   <form id="anfrage" hidden novalidate>
     <div class="card">
-      <p class="text">Hier kannst Du Deine Mitgliedsdaten selbst ansehen und ändern – Adresse, Telefon, E-Mail, Bankverbindung und Deine Familienmitglieder. Wir schicken Dir dafür einen Link an Deine bei uns hinterlegte E-Mail-Adresse.</p>
+      <p class="text">Hier kannst Du Deine Mitgliedsdaten selbst ansehen und ändern – Adresse, Telefon, E-Mail, Bankverbindung und Deine Familienmitglieder. Stimmen Deine Angaben, schicken wir einen Link an die E-Mail-Adresse, die bei uns hinterlegt ist.</p>
       <div class="reihe">
         <div class="feld"><label for="aVorname">Vorname</label><input type="text" id="aVorname" autocomplete="given-name" maxlength="100"></div>
         <div class="feld"><label for="aNachname">Nachname</label><input type="text" id="aNachname" autocomplete="family-name" maxlength="100"></div>
       </div>
       <div class="feld"><label for="aGeburt">Geburtsdatum</label><input type="date" id="aGeburt" autocomplete="bday"></div>
-      <div class="feld" id="aEmailFeld"><label for="aEmail" id="aEmailLabel">E-Mail-Adresse, die bei uns hinterlegt ist</label><input type="email" id="aEmail" autocomplete="email" maxlength="200"></div>
-      <div id="ersatz" hidden>
-        <p class="text">Dann prüfen wir stattdessen Deine Mobilnummer und die letzten vier Stellen Deiner IBAN (bei Familien: die des Hauptmitglieds) und schicken den Link an die Adresse, die Du oben angibst. Zur Sicherheit bekommt auch die bisher hinterlegte Adresse einen Hinweis.</p>
-        <div class="reihe">
-          <div class="feld"><label for="aMobil">Mobilnummer, die bei uns hinterlegt ist</label><input type="tel" id="aMobil" autocomplete="tel" maxlength="30"></div>
-          <div class="feld"><label for="aIban4">Letzte 4 Stellen der IBAN</label><input type="text" id="aIban4" inputmode="numeric" maxlength="4" autocomplete="off"></div>
-        </div>
+      <div class="reihe">
+        <div class="feld"><label for="aMobil">Mobilnummer, die bei uns hinterlegt ist</label><input type="tel" id="aMobil" autocomplete="tel" maxlength="30"></div>
+        <div class="feld"><label for="aIban4">Letzte 4 Stellen der IBAN</label><input type="text" id="aIban4" inputmode="numeric" maxlength="4" autocomplete="off"></div>
       </div>
+      <p class="hinweis">Bei Familien gelten Mobilnummer und IBAN des Hauptmitglieds. Hast Du uns keine Mobilnummer oder keine Bankverbindung gegeben, lass das Feld leer.</p>
       <button type="submit" class="haupt" id="aSenden">Link anfordern</button>
     </div>
-    <button type="button" class="link" id="ersatzSchalter">Ich komme nicht mehr an meine E-Mail-Adresse</button>
   </form>
 
   <!-- Link aus der Mail: erst ein Klick loest ihn ein (Mailprogramme rufen Links zur Pruefung selbst auf) -->
@@ -272,33 +268,17 @@ function merkeToken(t) { token = t; try { sessionStorage.setItem('zz_md', t); } 
 function vergissToken() { token = ''; try { sessionStorage.removeItem('zz_md'); } catch (e) {} }
 
 // ── Schritt 1: Link anfordern ──
-let ersatzweg = false;
-$('ersatzSchalter').addEventListener('click', () => {
-  ersatzweg = !ersatzweg;
-  $('ersatz').hidden = !ersatzweg;
-  $('aEmailLabel').textContent = ersatzweg ? 'E-Mail-Adresse, an die wir den Link schicken sollen' : 'E-Mail-Adresse, die bei uns hinterlegt ist';
-  $('ersatzSchalter').textContent = ersatzweg ? 'Doch lieber einen Link per E-Mail' : 'Ich komme nicht mehr an meine E-Mail-Adresse';
-  meldung(true, '');
-});
-
 $('anfrage').addEventListener('submit', async ev => {
   ev.preventDefault();
   meldung(true, '');
   const basis = { vorname: $('aVorname').value.trim(), nachname: $('aNachname').value.trim(), geburtsdatum: $('aGeburt').value };
   if (!basis.vorname || !basis.nachname || !basis.geburtsdatum) { meldung(false, 'Bitte gib Vorname, Nachname und Geburtsdatum an.'); return; }
-  const email = $('aEmail').value.trim();
-  if (!/^\S+@\S+\.\S+$/.test(email)) { meldung(false, 'Bitte gib Deine E-Mail-Adresse an.'); return; }
-  let r;
-  if (ersatzweg) {
-    const mobil = $('aMobil').value.trim(), iban4 = $('aIban4').value.trim();
-    if (!mobil || !/^[A-Za-z0-9]{4}$/.test(iban4)) { meldung(false, 'Bitte gib Deine Mobilnummer und die letzten 4 Stellen der IBAN an.'); return; }
-    r = await rufe({ action: 'mdDirekt', ...basis, email, mobil, iban4 }, $('aSenden'));
-  } else {
-    r = await rufe({ action: 'mdAnfrage', ...basis, email }, $('aSenden'));
-  }
+  const mobil = $('aMobil').value.trim(), iban4 = $('aIban4').value.trim();
+  if (iban4 && !/^[A-Za-z0-9]{4}$/.test(iban4)) { meldung(false, 'Bitte gib genau die letzten 4 Stellen der IBAN an.'); return; }
+  const r = await rufe({ action: 'mdAnfrage', ...basis, mobil, iban4 }, $('aSenden'));
   if (r) {
     $('anfrage').hidden = true;
-    meldung(true, 'Wir haben Dir gerade einen Link an ' + email + ' geschickt. Er gilt 60 Minuten und lässt sich nur einmal öffnen. Schau bitte auch im Spam-Ordner nach.');
+    meldung(true, 'Das hat geklappt. Wir haben gerade einen Link an Deine hinterlegte E-Mail-Adresse' + (r.an ? ' (' + r.an + ')' : '') + ' geschickt. Er gilt 60 Minuten und lässt sich nur einmal öffnen. Schau bitte auch im Spam-Ordner nach. Kommst Du an diese Adresse nicht mehr heran, melde Dich bitte beim Vorstand.');
   }
 });
 
