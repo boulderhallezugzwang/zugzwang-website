@@ -5021,6 +5021,7 @@ function sbBriefe() {
     if (!familie && e.stand === 'kind') { unter16.push(mdName(k, i)); continue; }   // Einzelmitglieder unter 16: vorerst kein Brief (Detlef, 27.11.2026)
     var typ = familie ? 'familie' : (e.typ || 'erwachsen');
     var fall = { typ: typ, stand: e.stand || 'offen', betrag: ersatzBetrag(typ === 'kind' ? 'jugend' : typ) };
+    fall.betragText = String(fall.betrag).replace('.', ',') + ' Euro';
     var strasse = mdWert(k, i, 'Adresse'), plz = mdWert(k, i, 'PLZ'), ort = mdWert(k, i, 'Ort');
     if (!strasse || !plz || !ort) { ohneAnschrift.push(mdName(k, i)); continue; }
 
@@ -5051,7 +5052,14 @@ function sbBriefe() {
           '2. Ihr bekommt eine Bestätigung per E-Mail. Über den Link darin könnt ihr euch bis ' + frist + ' Tage vor dem Dienst wieder austragen. Drei Tage vor dem Dienst erinnern wir euch.',
           '3. Sind bei einem Helferdienst alle Plätze belegt, kommt ihr auf die Warteliste und rückt automatisch nach, wenn ein Platz frei wird.',
           '4. Am Tag des Dienstes quittiert ihr ihn am iPad in der Halle: Namen antippen, unterschreiben, fertig. **Nur quittierte Dienste zählen.**',
-          'Die Regelung gilt ab dem Kalenderjahr ' + ueb.startJahr + '.'] },
+          'Die Regelung gilt ab dem Kalenderjahr ' + ueb.startJahr + '.'] }
+      ]).concat(fall.stand === 'befreit' ? [] : [
+        { titel: 'Zusätzlichen Beitrag statt Arbeitsdienst wählen', text: [
+          (fall.stand === 'gewaehlt'
+            ? 'Bei euch ist bereits vermerkt, dass ihr statt des Arbeitsdienstes den zusätzlichen Beitrag von ' + fall.betragText + ' pro Jahr zahlt. Das könnt ihr jederzeit selbst wieder ändern'
+            : 'Wer keinen Arbeitsdienst leisten kann oder möchte, kann den zusätzlichen Beitrag von ' + fall.betragText + ' pro Jahr direkt selbst wählen – und die Wahl jederzeit wieder zurücknehmen') +
+          ': auf ' + SB_SEITE_DATEN + ' im Abschnitt „Arbeitsdienst“. Der Beitrag wird dann jährlich per Lastschrift eingezogen.'] }
+      ]).concat([
         { titel: 'Eure Daten bei uns', text: ['Diese Angaben haben wir zu eurer Mitgliedschaft gespeichert. Bitte prüft, ob alles stimmt:'], daten: daten },
         { titel: 'Daten selbst ändern', text: [
           'Stimmt etwas nicht mehr, könnt ihr es selbst ändern: ' + SB_SEITE_DATEN + '. Zur Anmeldung gebt ihr Name, Geburtsdatum, Mobilnummer und die letzten vier Stellen der IBAN so an, wie sie oben stehen. Wir schicken dann einen Link an die hinterlegte E-Mail-Adresse.',
