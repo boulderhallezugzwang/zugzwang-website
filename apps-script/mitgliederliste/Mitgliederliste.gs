@@ -5028,7 +5028,7 @@ function sbBriefe() {
       sort: dienstNorm(m.nachname + ' ' + m.vorname),
       anschrift: [familie ? 'Familie ' + m.nachname : mdName(k, i), familie ? 'z. Hd. ' + mdName(k, i) : '', strasse, plz + ' ' + ort].filter(function(x) { return x; }),
       abschnitte: SB_BRIEF.concat([
-        { titel: 'Anleitung: Arbeitsdienst und eure Mitgliedsdaten', gross: true },
+        { titel: 'Anleitung: Arbeitsdienst und eure Mitgliedsdaten', gross: true, neueSeite: true },
         { titel: 'So tragt ihr euch für einen Arbeitsdienst ein', text: [
           '1. Auf ' + SB_SEITE_DIENST + ' findet ihr unter „Hallendienst“ und „Helferdienste“ alle freien Termine. Termin aussuchen und mit Namen und E-Mail-Adresse eintragen.',
           '2. Ihr bekommt eine Bestätigung per E-Mail. Über den Link darin könnt ihr euch bis ' + frist + ' Tage vor dem Dienst wieder austragen. Drei Tage vor dem Dienst erinnern wir euch.',
@@ -5062,7 +5062,7 @@ function sbDokument(briefe, titel) {
     teile.forEach(function(t, n) { if (n % 2 === 1 && t.length) fett.push([pos, pos + t.length - 1]); pos += t.length; });
     var p = body.appendParagraph(text);
     p.setAlignment(opt.rechts ? DocumentApp.HorizontalAlignment.RIGHT : links);
-    p.setSpacingBefore(opt.vor || 0).setSpacingAfter(opt.nach === undefined ? 5 : opt.nach).setLineSpacing(1.1);
+    p.setSpacingBefore(opt.vor || 0).setSpacingAfter(opt.nach === undefined ? 4 : opt.nach).setLineSpacing(1.08);
     p.setIndentStart(opt.einzug || 0).setIndentFirstLine(opt.einzugErste === undefined ? (opt.einzug || 0) : opt.einzugErste);
     var t = p.editAsText();
     t.setFontFamily('Arial').setFontSize(groesse).setBold(!!opt.fett).setItalic(kursiv || !!opt.kursiv).setUnderline(!!opt.unterstrichen).setForegroundColor(opt.farbe || '#000000');
@@ -5073,13 +5073,14 @@ function sbDokument(briefe, titel) {
   briefe.forEach(function(b, n) {
     if (n > 0) body.appendPageBreak();
     // Briefkopf; der Abstand danach schiebt die Anschrift ins Fenster (45 mm von oben)
-    absatz('BOULDERVEREIN ZUGZWANG E.V.', 15, { fett: true, nach: 68 });
+    absatz('BOULDERVEREIN ZUGZWANG E.V.', 15, { fett: true, nach: 68 });   // nicht kuerzen: Fensterposition
     absatz(SB_ABSENDER, 7, { unterstrichen: true, farbe: '#444444', nach: 6 });
-    b.anschrift.forEach(function(zeile, z) { absatz(zeile, 11, { nach: z === b.anschrift.length - 1 ? 40 + (4 - b.anschrift.length) * 14 : 0 }); });
-    absatz('Auerbach, ' + datum, 10, { rechts: true, nach: 12 });
+    b.anschrift.forEach(function(zeile, z) { absatz(zeile, 11, { nach: z === b.anschrift.length - 1 ? 26 + (4 - b.anschrift.length) * 14 : 0 }); });
+    absatz('Auerbach, ' + datum, 10, { rechts: true, nach: 8 });
     b.abschnitte.forEach(function(a) {
-      if (a.zitat) absatz(a.zitat, 10, { kursiv: true, einzug: 10, nach: 8 });
-      if (a.titel) absatz(a.titel, a.gross ? 11 : 10, { fett: true, vor: a.gross ? 16 : 6, nach: 3 });
+      if (a.neueSeite) body.appendPageBreak();
+      if (a.zitat) absatz(a.zitat, 10, { kursiv: true, einzug: 10, nach: 6 });
+      if (a.titel) absatz(a.titel, a.gross ? 11 : 10, { fett: true, vor: a.neueSeite ? 0 : (a.gross ? 16 : 6), nach: a.gross ? 8 : 3 });
       (a.text || []).forEach(function(t) { absatz(t, 10); });
       (a.liste || []).forEach(function(l) {
         absatz('•  ' + (l.t || l), 10, { nach: 3, einzug: 26, einzugErste: 14 });

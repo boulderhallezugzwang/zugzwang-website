@@ -734,7 +734,7 @@ ok(/Warteliste und rückt automatisch nach/.test(txt(fz))&&/bis 3 Tage vor dem D
 const ops=[]; const el=()=>new Proxy({},{get:(t,n)=>n==='getText'?()=>'':n==='getType'?()=>'P':n==='getNumRows'?()=>0:(...a)=>{ops.push(n);return el();}});
 sc.DocumentApp={HorizontalAlignment:{LEFT:1,RIGHT:2},ElementType:{PARAGRAPH:'P'},create(t){ops.push('create:'+t);return{getBody(){return new Proxy({},{get:(t2,n)=>n==='getNumChildren'?()=>2:n==='getChild'?()=>el():(...a)=>{ops.push(n+(n==='appendParagraph'?':'+a[0]:''));return el();}})},saveAndClose(){ops.push('save')},getUrl(){return 'https://docs.example/1'}};}};
 const url=vm.runInContext('sbDokument',sc)(sb.briefe,'Test');
-ok(url==='https://docs.example/1'&&ops.filter(o=>o==='appendPageBreak').length===4&&ops.filter(o=>o==='appendTable').length===5&&ops.includes('appendParagraph:Familie Zeller')&&ops.includes('save'),'Serienbrief: Dokument mit Seitenumbruch zwischen den Briefen');
+ok(url==='https://docs.example/1'&&ops.filter(o=>o==='appendPageBreak').length===9&&ops.filter(o=>o==='appendTable').length===5&&ops.includes('appendParagraph:Familie Zeller')&&ops.includes('save'),'Serienbrief: Dokument mit Seitenumbruch zwischen den Briefen');
 if(process.env.SB_VORSCHAU) fs.writeFileSync(process.env.SB_VORSCHAU,JSON.stringify(sb.briefe));
 }
 
