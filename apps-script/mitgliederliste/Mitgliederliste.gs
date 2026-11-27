@@ -4955,24 +4955,38 @@ var SB_ABSENDER = 'Boulderverein Zugzwang e.V. · Detlef Müller · Josefstr. 9 
 var SB_SEITE_DIENST = 'zugzwang-auerbach.de/verein.html';
 var SB_SEITE_DATEN = 'zugzwang-auerbach.de/meine-daten.html';
 
-// Brief des Vorstands (Vorlage "Arbeitsdienst Serienbrief II" vom 10.11.2026), woertlich uebernommen.
+// Brief des Vorstands (Vorlage "Arbeitsdienst Serienbrief II" vom 10.11.2026). Der Rahmen ist
+// woertlich uebernommen; die Punkte des Beschlusses richten sich nach dem Fall des Empfaengers
+// (Einzelmitglied, Familie, ermaessigt, unter 16, befreit, Ersatzbeitrag gewaehlt), mit den
+// Betraegen aus der Config – so, wie Website und Abrechnung es umsetzen.
 // **fett**; liste: Zeichenkette oder { t, unter: [...] }.
-var SB_BRIEF = [
+// fall: { typ: 'erwachsen'|'familie'|'jugend'|'kind', stand: wie ersatzUebersicht, betrag: Euro }
+function sbBriefText(fall) {
+  var euro = '**' + String(fall.betrag).replace('.', ',') + ' Euro';
+  var punkte = ['Jedes Mitglied mit einer Jahreskarte ist verpflichtet, **innerhalb eines Kalenderjahres einen Arbeitsdienst** zu leisten.'];
+  if (fall.typ === 'familie') punkte.push('Für euch als Familie gilt: **ein Arbeitsdienst pro Kalenderjahr für die ganze Familie** – egal, wer von euch ihn übernimmt.');
+  if (fall.stand === 'kind') {
+    punkte.push('Für Mitglieder **unter 16 Jahren** gilt diese Pflicht noch nicht – für dich ändert sich also vorerst nichts. Mithelfen darfst du natürlich trotzdem jederzeit.');
+  } else if (fall.stand === 'befreit') {
+    punkte.push('Ihr seid vom Vorstand **vom Arbeitsdienst befreit** – für euch fällt auch kein zusätzlicher Beitrag an. Über freiwillige Hilfe freuen wir uns trotzdem.');
+  } else if (fall.stand === 'gewaehlt') {
+    punkte.push('Ihr habt im Mitgliedsantrag angegeben, keinen Arbeitsdienst zu leisten. Dafür wird ein zusätzlicher Vereinsbeitrag in Höhe von ' + euro + ' pro Jahr** erhoben. Möchtet ihr doch lieber einen Arbeitsdienst übernehmen, teilt uns das bitte mit.');
+  } else {
+    punkte.push('Mitglieder, die aus persönlichen, beruflichen oder gesundheitlichen Gründen keinen Arbeitsdienst leisten können, haben die Möglichkeit, dies unmittelbar mitzuteilen. In diesem Fall wird ein zusätzlicher Vereinsbeitrag erhoben – ' + (fall.typ === 'familie' ? 'für euch als Familie ' : fall.typ === 'jugend' ? 'für ermäßigte Mitglieder ab 16 Jahren ' : 'für euch ') + euro + ' pro Jahr**.');
+    punkte.push('Der zusätzliche Beitrag von ' + euro + '** wird ebenfalls fällig, wenn der verpflichtende Arbeitsdienst im Laufe des Kalenderjahres nicht erbracht wurde.');
+  }
+  punkte.push({ t: 'unter Arbeitsdienste fallen:', unter: [
+    'Hallendienste im Rahmen der Öffnungszeiten',
+    'Helferdienste bei Veranstaltungen, Abschraub- oder Entrümpelungsaktionen',
+    'Helferdienste bei Umbauaktionen'] });
+  return [
   { zitat: '„Keiner von uns ist so stark wie wir alle zusammen.“ – Gemeinsamkeit und Engagement sind die Grundlage eines erfolgreichen Vereinslebens.' },
   { text: ['**Liebe Mitglieder,**',
     'zunächst möchten wir uns herzlich für eure Mitgliedschaft und eure Verbundenheit mit unserem Boulderverein bedanken. Nur durch eure Unterstützung, eure Begeisterung für den Bouldersport und euren Beitrag zum Vereinsleben kann unser Verein bestehen und sich weiterentwickeln.',
     'Leider stehen wir aktuell vor einer großen Herausforderung. Um unsere Gemeinnützigkeit dauerhaft zu erhalten, müssen wir sicherstellen, dass unsere Boulderhalle weiterhin der Allgemeinheit zugänglich ist. Dies gelingt jedoch nur, wenn die Öffnungszeiten zuverlässig durch freiwillige Mitglieder betreut werden.',
     'In den vergangenen Monaten hat sich gezeigt, dass sich nicht ausreichend Freiwillige für die notwendigen Hallendienste finden. Dadurch wird es zunehmend schwierig, den Betrieb der Halle in dem Umfang aufrechtzuerhalten, der für einen gemeinnützigen Verein erforderlich ist.',
     'Vor diesem Hintergrund wurde auf der letzten Jahreshauptversammlung folgender Beschluss gefasst:'],
-    liste: [
-      'Jedes Mitglied mit einer Jahreskarte ist verpflichtet, **innerhalb eines Kalenderjahres einen Arbeitsdienst** zu leisten.',
-      'Familienkartenbesitzer leisten jeweils **zwei Arbeitsdienste pro Kalenderjahr**.',
-      'Mitglieder, die aus persönlichen, beruflichen oder gesundheitlichen Gründen keinen Arbeitsdienst leisten können, haben die Möglichkeit, dies unmittelbar mitzuteilen. In diesem Fall wird ein zusätzlicher Vereinsbeitrag in Höhe von **100 Euro pro Jahr** erhoben.',
-      'Der zusätzliche Beitrag von **100 Euro** wird ebenfalls fällig, wenn ein verpflichtender Arbeitsdienst im Laufe des Kalenderjahres nicht erbracht wurde.',
-      { t: 'unter Arbeitsdienste fallen:', unter: [
-        'Hallendienste im Rahmen der Öffnungszeiten',
-        'Helferdienste bei Veranstaltungen, Abschraub- oder Entrümpelungsaktionen',
-        'Helferdienste bei Umbauaktionen'] }] },
+    liste: punkte },
   { text: [
     'Diese Regelung dient nicht dazu, einzelne Mitglieder zu belasten, sondern soll sicherstellen, dass die notwendigen Aufgaben auf viele Schultern verteilt werden und die Boulderhalle weiterhin für die Allgemeinheit geöffnet bleiben kann. Nur wenn wir gemeinsam Verantwortung übernehmen, können wir den Vereinszweck erfüllen und den Fortbestand unseres Vereins langfristig sichern.',
     'Wir bitten euch daher um Verständnis für diese Maßnahme und danken bereits heute allen Mitgliedern, die sich durch ihren Arbeitsdienst aktiv für den Verein engagieren. Euer Einsatz ist von unschätzbarem Wert und trägt wesentlich dazu bei, dass unsere Boulderhalle auch in Zukunft ein Ort für Sport, Begegnung und Gemeinschaft bleibt.',
@@ -4980,7 +4994,8 @@ var SB_BRIEF = [
     'Mit sportlichen Grüßen',
     '**Die Vorstandschaft**',
     '_des Bouldervereins_'] }
-];
+  ];
+}
 
 function sbBriefe() {
   var k = mdKontext();
@@ -5005,6 +5020,8 @@ function sbBriefe() {
     var fam = mdFamilie(k, i).filter(function(j) { return !mdGekuendigt(k.liste[j].status); });
     var e = einheit[m.row] || {};
     var familie = fam.length > 0 || e.typ === 'familie';
+    var typ = familie ? 'familie' : (e.typ || 'erwachsen');
+    var fall = { typ: typ, stand: e.stand || 'offen', betrag: ersatzBetrag(typ === 'kind' ? 'jugend' : typ) };
     var strasse = mdWert(k, i, 'Adresse'), plz = mdWert(k, i, 'PLZ'), ort = mdWert(k, i, 'Ort');
     if (!strasse || !plz || !ort) { ohneAnschrift.push(mdName(k, i)); continue; }
 
@@ -5028,7 +5045,7 @@ function sbBriefe() {
     briefe.push({
       sort: dienstNorm(m.nachname + ' ' + m.vorname),
       anschrift: [familie ? 'Familie ' + m.nachname : mdName(k, i), familie ? 'z. Hd. ' + mdName(k, i) : '', strasse, plz + ' ' + ort].filter(function(x) { return x; }),
-      abschnitte: SB_BRIEF.concat([
+      abschnitte: sbBriefText(fall).concat([
         { titel: 'Anleitung: Arbeitsdienst und eure Mitgliedsdaten', gross: true, neueSeite: true },
         { titel: 'So tragt ihr euch für einen Arbeitsdienst ein', text: [
           '1. Auf ' + SB_SEITE_DIENST + ' findet ihr unter „Hallendienst“ und „Helferdienste“ alle freien Termine. Termin aussuchen und mit Namen und E-Mail-Adresse eintragen.',
