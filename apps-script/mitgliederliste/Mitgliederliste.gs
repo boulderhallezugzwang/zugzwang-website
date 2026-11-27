@@ -4947,7 +4947,7 @@ function mdEmailBestaetigen(t) {
 // passend fuers Fensterkuvert) mit einem zweiseitigen Brief je Einzelmitglied bzw. je Familie:
 // der Brief des Vorstands zum Arbeitsdienst (SB_BRIEF), danach die Anleitung: wie man sich zum
 // Dienst eintraegt, welche Daten wir gespeichert haben und wo man sie aendert.
-// Nicht angeschrieben: Foerdermitglieder (keine Jahreskarte) und Gekuendigte.
+// Nicht angeschrieben: Foerdermitglieder (keine Jahreskarte), Gekuendigte und Einzelmitglieder unter 16.
 // sbBriefe() liefert nur Daten (testbar), sbDokument() setzt sie ins Dokument.
 
 // Ruecksendeadresse im Fenster: unzustellbare Briefe kommen hierhin zurueck (Detlef, 27.11.2026)
@@ -4965,9 +4965,7 @@ function sbBriefText(fall) {
   var euro = '**' + String(fall.betrag).replace('.', ',') + ' Euro';
   var punkte = ['Jedes Mitglied mit einer Jahreskarte ist verpflichtet, **innerhalb eines Kalenderjahres einen Arbeitsdienst** zu leisten.'];
   if (fall.typ === 'familie') punkte.push('Für euch als Familie gilt: **ein Arbeitsdienst pro Kalenderjahr für die ganze Familie** – egal, wer von euch ihn übernimmt.');
-  if (fall.stand === 'kind') {
-    punkte.push('Für Mitglieder **unter 16 Jahren** gilt diese Pflicht noch nicht – für dich ändert sich also vorerst nichts. Mithelfen darfst du natürlich trotzdem jederzeit.');
-  } else if (fall.stand === 'befreit') {
+  if (fall.stand === 'befreit') {
     punkte.push('Ihr seid vom Vorstand **vom Arbeitsdienst befreit** – für euch fällt auch kein zusätzlicher Beitrag an. Über freiwillige Hilfe freuen wir uns trotzdem.');
   } else if (fall.stand === 'gewaehlt') {
     punkte.push('Ihr habt im Mitgliedsantrag angegeben, keinen Arbeitsdienst zu leisten. Dafür wird ein zusätzlicher Vereinsbeitrag in Höhe von ' + euro + ' pro Jahr** erhoben. Möchtet ihr doch lieber einen Arbeitsdienst übernehmen, teilt uns das bitte mit.');
@@ -5010,7 +5008,7 @@ function sbBriefe() {
   ueb.einheiten.forEach(function(e) { einheit[e.row] = e; });
   var leer = function(v) { return v ? v : '– (bitte ergänzen)'; };
   var frist = dienstAustragenTage();
-  var briefe = [], ohneAnschrift = [], unklar = ueb.unklar.map(function(u) { return u.vorname + ' ' + u.nachname; });
+  var briefe = [], ohneAnschrift = [], unter16 = [], unklar = ueb.unklar.map(function(u) { return u.vorname + ' ' + u.nachname; });
 
   for (var i = 0; i < k.liste.length; i++) {
     var m = k.liste[i];
@@ -5020,6 +5018,7 @@ function sbBriefe() {
     var fam = mdFamilie(k, i).filter(function(j) { return !mdGekuendigt(k.liste[j].status); });
     var e = einheit[m.row] || {};
     var familie = fam.length > 0 || e.typ === 'familie';
+    if (!familie && e.stand === 'kind') { unter16.push(mdName(k, i)); continue; }   // Einzelmitglieder unter 16: vorerst kein Brief (Detlef, 27.11.2026)
     var typ = familie ? 'familie' : (e.typ || 'erwachsen');
     var fall = { typ: typ, stand: e.stand || 'offen', betrag: ersatzBetrag(typ === 'kind' ? 'jugend' : typ) };
     var strasse = mdWert(k, i, 'Adresse'), plz = mdWert(k, i, 'PLZ'), ort = mdWert(k, i, 'Ort');
@@ -5061,7 +5060,7 @@ function sbBriefe() {
     });
   }
   briefe.sort(function(a, b) { return a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0; });
-  return { briefe: briefe, ohneAnschrift: ohneAnschrift, unklar: unklar };
+  return { briefe: briefe, ohneAnschrift: ohneAnschrift, unter16: unter16, unklar: unklar };
 }
 
 // Setzt die Briefe in ein neues Google-Dokument und gibt dessen Adresse zurueck.
@@ -5136,6 +5135,7 @@ function sbErzeuge(nurProbe) {
     '<p><b>' + briefe.length + ' Brief' + (briefe.length === 1 ? '' : 'e') + '</b> erzeugt' + (nurProbe ? ' (Probe – insgesamt wären es ' + d.briefe.length + ')' : '') + '.</p>' +
     '<p><a href="' + url + '" target="_blank">Dokument öffnen</a></p>' +
     (d.ohneAnschrift.length ? '<p><b>Ohne vollständige Anschrift – kein Brief:</b><br>' + d.ohneAnschrift.map(esc).join('<br>') + '</p>' : '') +
+    (d.unter16.length ? '<p><b>Unter 16 – vorerst kein Brief:</b><br>' + d.unter16.map(esc).join('<br>') + '</p>' : '') +
     (d.unklar.length ? '<p><b>Familie nicht zuzuordnen – stehen in keinem Brief:</b><br>' + d.unklar.map(esc).join('<br>') + '</p>' : '') +
     '<p style="color:#666">Das Dokument enthält persönliche Daten. Bitte nach dem Drucken löschen oder nicht freigeben.</p></div>';
   ui.showModalDialog(HtmlService.createHtmlOutput(html).setWidth(420).setHeight(360), 'Serienbrief Jahreskarte');
