@@ -4420,7 +4420,8 @@ function mdPerson(d) {
 // Anmeldung: Name, Geburtsdatum, Mobilnummer und die letzten 4 Stellen der IBAN. Stimmt alles,
 // geht der Link an die HINTERLEGTE E-Mail-Adresse – nie an eine frei angegebene. Geprueft wird
 // nur, was in der Liste steht (ohne hinterlegte IBAN bzw. Mobilnummer entfaellt diese Pruefung).
-// Passt etwas nicht, erfaehrt die Person nicht, was – der Vorstand bekommt eine Mail mit dem Grund.
+// Passt etwas nicht, erfaehrt die Person nicht, was. Der erste Fehlversuch bleibt ohne Folgen
+// (Tippfehler), ab dem zweiten bekommt der Vorstand eine Mail mit dem Grund.
 function mdAnfrage(d) {
   var p = mdPerson(d);
   var mobil = mdText(d && d.mobil, 40) || '';
@@ -4448,6 +4449,7 @@ function mdAnfrage(d) {
         'über diesen Link kannst Du Deine Mitgliedsdaten ansehen und ändern:\n\n' +
         MD_SEITE + '?t=' + token + '\n\n' +
         'Der Link gilt ' + MD_GUELTIG_MIN + ' Minuten und lässt sich nur einmal öffnen. Wenn Du ihn nicht angefordert hast, kannst Du diese Mail einfach ignorieren – ohne den Link ändert sich nichts.');
+      try { CacheService.getScriptCache().remove(mdFehlKey(p.key)); } catch (eC) {}
       return { ok: true, an: mdEmailMaske(ziel) };
     }
     if (!telOk) grund.push(mobil ? 'Mobilnummer passt nicht' : 'Mobilnummer nicht angegeben');
@@ -4457,9 +4459,18 @@ function mdAnfrage(d) {
   } else {
     grund.push('Name und Geburtsdatum stehen so nicht in der Mitgliederliste');
   }
+  var fehl = 1;
+  try {
+    var cache = CacheService.getScriptCache();
+    fehl = (parseInt(cache.get(mdFehlKey(p.key)) || '0', 10) || 0) + 1;
+    cache.put(mdFehlKey(p.key), String(fehl), 3600);
+  } catch (eC2) {}
+  if (fehl < 2) return { error: 'Die Angaben passen nicht zu unseren Daten. Bitte prüfe Schreibweise, Geburtsdatum, Mobilnummer und IBAN-Endziffern und versuche es noch einmal.' };
   mdAnmeldeAlarm(p.key, wer, dienstDatumDE(d.geburtsdatum), mobil, grund, i >= 0);
-  return { error: 'Das hat leider nicht geklappt – die Angaben passen nicht zu unseren Daten. Der Vorstand wurde informiert. Du kannst es noch einmal versuchen oder Dich direkt melden: ' + VEREIN_EMAIL_FALLBACK };
+  return { error: 'Das hat leider wieder nicht geklappt – die Angaben passen nicht zu unseren Daten. Wir haben den Vorstand informiert, er meldet sich bei Dir. Du erreichst ihn auch direkt: ' + VEREIN_EMAIL_FALLBACK };
 }
+
+function mdFehlKey(key) { return 'mdfv_' + mdHash(key).slice(0, 24); }
 
 // "eva@example.org" -> "e…@example.org": zeigt, wohin der Link ging, ohne die Adresse zu verraten
 function mdEmailMaske(email) {
@@ -4484,12 +4495,12 @@ function mdAnmeldeAlarm(key, wer, geburt, mobil, grund, bekannt) {
     MailApp.sendEmail({
       to: an, name: 'Zugzwang Website',
       subject: 'ACHTUNG: Anmeldung bei „Meine Daten“ fehlgeschlagen – ' + wer,
-      body: 'Jemand hat versucht, sich auf der Website bei „Meine Daten“ anzumelden, und wurde abgewiesen. Es wurde kein Link verschickt und nichts geändert.\n\n' +
-        'Angegeben wurde:\n' +
+      body: 'Jemand hat zweimal versucht, sich auf der Website bei „Meine Daten“ anzumelden, und wurde beide Male abgewiesen. Es wurde kein Link verschickt und nichts geändert.\n\n' +
+        'Angegeben wurde zuletzt:\n' +
         '• Name: ' + wer + (bekannt ? '' : ' (so nicht in der Mitgliederliste)') + '\n' +
         '• Geburtsdatum: ' + (geburt || '–') + '\n' +
         '• Mobilnummer: ' + (mobil || '–') + '\n\n' +
-        'Grund: ' + grund.join(', ') + '\n\n' +
+        'Grund beim letzten Versuch: ' + grund.join(', ') + '\n\n' +
         'Meist ist es ein Tippfehler oder ein veralteter Eintrag in der Mitgliederliste (z. B. alte Mobilnummer oder alte Bankverbindung). Bitte prüft den Eintrag und meldet Euch bei dem Mitglied. Kommt Euch der Versuch seltsam vor, sprecht das Mitglied bitte direkt an.\n\n' +
         'Für weitere Fehlversuche derselben Person kommt in der nächsten Stunde keine weitere Mail.'
     });
