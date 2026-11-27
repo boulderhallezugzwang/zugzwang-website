@@ -4950,7 +4950,8 @@ function mdEmailBestaetigen(t) {
 // Nicht angeschrieben: Foerdermitglieder (keine Jahreskarte) und Gekuendigte.
 // sbBriefe() liefert nur Daten (testbar), sbDokument() setzt sie ins Dokument.
 
-var SB_ABSENDER = 'Boulderverein Zugzwang e.V. · Neuhauser Straße 1 · 91275 Auerbach i.d.OPf.';
+// Ruecksendeadresse im Fenster: unzustellbare Briefe kommen hierhin zurueck (Detlef, 27.11.2026)
+var SB_ABSENDER = 'Boulderverein Zugzwang e.V. · Detlef Müller · Josefstr. 9 · 91275 Auerbach i.d.OPf.';
 var SB_SEITE_DIENST = 'zugzwang-auerbach.de/verein.html';
 var SB_SEITE_DATEN = 'zugzwang-auerbach.de/meine-daten.html';
 
