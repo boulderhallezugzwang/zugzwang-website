@@ -715,4 +715,39 @@ ms.Datenlinks.rows.forEach((r,ix)=>{ if(ix) r[3]=Date.now()-1000; });
 ok(!!post(mc,{action:'mdLaden',t:T1}).error&&!!post(mc,{action:'mdSpeichern',t:T1,ich:{ort:'X'}}).error&&M[1][col('Ort')]==='Auerbach','abgelaufener Link gilt nicht mehr');
 }
 
+// ---- Serienbrief an Mitglieder mit Jahreskarte
+{
+const SH=['Nachname','Vorname','Ort','E-Mail','Geburtsdatum','Mandatsreferenz','Status','Eintritt','Zahlungspflichtiges Mitglied','Adresse','PLZ','Telefon Mobil','Bemerkungen','IBAN','BIC','Kontoinhaber','SEPA-Lastschrift erlauben','Mandat Unterschriftsdatum','Lastschriftart','Chip','ChipNr.','Dienst-Befreiung','Ersatzbeitrag gewählt'];
+const Z=(n,v,ort,mail,geb,ref,st,ein,verw,str,plz,tel,iban,inh,bef,gew)=>[n,v,ort,mail,geb,ref,st,ein,verw,str,plz,tel,'',iban,'',inh,'','','','','',bef||'',gew||''];
+const ss={Mitglieder:mkSheet([SH.slice(),
+  Z('Zeller','Anna','Auerbach','anna@example.org','03.05.1990','ZZ-2026-0001','Familie','01.02.2026','','Weg 1','91275','0160 1234567','DE89370400440532013000','Anna Zeller'),
+  Z('Zeller','Ben','Auerbach','','01.01.2015','','Familie','01.02.2026','ZZ-2026-0001','Weg 1','91275','','',''),
+  Z('Zeller','Cleo','Auerbach','cleo@example.org','02.02.2008','','gekündigt','01.02.2026','ZZ-2026-0001','Weg 1','91275','','',''),
+  Z('Adler','Karl','Pegnitz','karl@example.org','04.06.1985','ZZ-2026-0002','Mitglied','01.03.2026','','Berg 2','91257','','',''),
+  Z('Frei','Fritz','Pegnitz','f@example.org','04.06.1980','ZZ-2026-0003','Fördermitglied','01.03.2026','','Tal 3','91257','','',''),
+  Z('Weg','Wanda','Pegnitz','w@example.org','04.06.1980','ZZ-2026-0004','gekündigt zum 31.12.','01.03.2026','','Tal 4','91257','','',''),
+  Z('Ohne','Otto','','o@example.org','04.06.1980','ZZ-2026-0005','Mitglied','01.03.2026','','','','','',''),
+  Z('Stud','Sina','Auerbach','s@example.org','04.06.2001','ZZ-2026-0006','Mitglied ermäßigt','01.03.2026','','Hof 6','91275','0151 1','DE02120300000000202051','Sina Stud','','ja'),
+  Z('Klein','Kira','Auerbach','k@example.org','04.06.2014','ZZ-2026-0007','Mitglied ermäßigt','01.03.2026','','Hof 7','91275','','',''),
+  Z('Bef','Bodo','Auerbach','b@example.org','04.06.1970','ZZ-2026-0008','Mitglied','01.03.2026','','Hof 8','91275','','','','Routenbauer')]),
+  Config:mkSheet([['Key','Value','B']]), Benutzer:mkSheet([['B','A','R','P','E']])};
+const sc=ctx(ss); load(sc,'apps-script/mitgliederliste/Mitgliederliste.gs');
+const sb=vm.runInContext('sbBriefe()',sc), B=n=>sb.briefe.find(b=>b.anschrift.join('|').includes(n)), txt=b=>JSON.stringify(b);
+ok(sb.briefe.length===4&&!/Fritz|Wanda|Otto|Kira/.test(JSON.stringify(sb.briefe)),'Serienbrief: ein Brief je Einheit, ohne Foerdermitglied, Gekuendigte, unter 16 und ohne Anschrift');
+ok(sb.briefe.map(b=>b.anschrift[0]).join(',')==='Karl Adler,Bodo Bef,Sina Stud,Familie Zeller'&&sb.ohneAnschrift.join()==='Otto Ohne'&&sb.unter16.join()==='Kira Klein','Serienbrief: nach Nachname sortiert, fehlende Anschrift gemeldet');
+const fz=B('Zeller');
+ok(fz.anschrift.join('|')==='Familie Zeller|z. Hd. Anna Zeller|Weg 1|91275 Auerbach'&&/Ben Zeller, geb\. 01\.01\.2015/.test(txt(fz))&&!/Cleo/.test(txt(fz)),'Serienbrief Familie: ein Brief, Angehoerige aufgefuehrt (ohne Gekuendigte)');
+ok(/endet auf 3000/.test(txt(fz))&&!txt(fz).includes('DE89370400440532013000')&&/keine Bankverbindung hinterlegt/.test(txt(B('Adler')))&&/bitte ergänzen/.test(txt(B('Adler'))),'Serienbrief: IBAN nur mit Endziffern, fehlende Angaben markiert');
+ok(/\*\*Liebe Familie Zeller,\*\*/.test(txt(fz))&&!/Liebe Mitglieder/.test(txt(fz))&&/Keiner von uns ist so stark wie wir alle zusammen/.test(txt(fz))&&/ein Arbeitsdienst pro Kalenderjahr für die ganze Familie/.test(txt(fz))&&!/zwei Arbeitsdienste/.test(txt(fz))&&/für euch als Familie \*\*100 Euro pro Jahr/.test(txt(fz))&&/Abschraub- oder Entrümpelungsaktionen/.test(txt(fz))&&/Die Vorstandschaft/.test(txt(fz)),'Serienbrief: Brief des Vorstands mit Familienregel aus dem System');
+ok(/\*\*Hallo Karl,\*\*/.test(txt(B('Adler')))&&/für euch \*\*100 Euro pro Jahr/.test(txt(B('Adler')))&&!/ganze Familie/.test(txt(B('Adler')))&&/in Höhe von \*\*40 Euro pro Jahr/.test(txt(B('Stud')))&&/keinen Arbeitsdienst zu leisten/.test(txt(B('Stud')))&&/vom Arbeitsdienst befreit/.test(txt(B('Bef'))),'Serienbrief: Beschluss-Punkte passen zu Erwachsenem, gewaehltem Ersatzbeitrag (ermaessigt 40), und Befreitem');
+ok(/Warteliste und rückt automatisch nach/.test(txt(fz))&&/bis 3 Tage vor dem Dienst/.test(txt(fz))&&/Nur quittierte Dienste zählen/.test(txt(fz))&&/verein\.html/.test(txt(fz))&&/meine-daten\.html/.test(txt(fz))&&/Kalenderjahr 2027/.test(txt(fz)),'Serienbrief: Anleitung fuer Dienst und Daten');
+ok(/zusätzlichen Beitrag von 100 Euro pro Jahr direkt selbst wählen/.test(txt(fz))&&/im Abschnitt „Arbeitsdienst“/.test(txt(fz))&&/bereits vermerkt.*40 Euro/.test(txt(B('Stud')))&&!/selbst wählen|bereits vermerkt/.test(txt(B('Bef'))),'Serienbrief: Hinweis, den Zusatzbeitrag auf Meine Daten an- oder abzuwaehlen (nicht fuer Befreite)');
+// Dokument: Aufrufe mitschneiden
+const ops=[]; const el=()=>new Proxy({},{get:(t,n)=>n==='getText'?()=>'':n==='getType'?()=>'P':n==='getNumRows'?()=>0:(...a)=>{ops.push(n);return el();}});
+sc.DocumentApp={HorizontalAlignment:{LEFT:1,RIGHT:2},ElementType:{PARAGRAPH:'P'},create(t){ops.push('create:'+t);return{getBody(){return new Proxy({},{get:(t2,n)=>n==='getNumChildren'?()=>2:n==='getChild'?()=>el():(...a)=>{ops.push(n+(n==='appendParagraph'?':'+a[0]:''));return el();}})},saveAndClose(){ops.push('save')},getUrl(){return 'https://docs.example/1'}};}};
+const url=vm.runInContext('sbDokument',sc)(sb.briefe,'Test');
+ok(url==='https://docs.example/1'&&ops.filter(o=>o==='appendPageBreak').length===7&&ops.filter(o=>o==='appendTable').length===4&&ops.includes('appendParagraph:Familie Zeller')&&ops.includes('save'),'Serienbrief: Dokument mit Seitenumbruch zwischen den Briefen');
+if(process.env.SB_VORSCHAU) fs.writeFileSync(process.env.SB_VORSCHAU,JSON.stringify(sb.briefe));
+}
+
 console.log(fails?('\n'+fails+' FEHLGESCHLAGEN'):'\nalle Tests bestanden'); process.exit(fails?1:0);
