@@ -686,13 +686,18 @@ n0=mc.mails.length; post(mc,{action:'mdAnfrage',vorname:'Kim',nachname:'Müller'
 m=post(mc,{action:'mdEinloesen',t:tk(mc.mails[n0].body)}); ok(m.ok&&m.istHaupt&&!!m.bank&&m.familie.length===0,'herausgenommenes Mitglied verwaltet sich danach selbst');
 // Ersatzweg: Mobilnummer + IBAN-Endziffern
 const ES={vorname:'Eva',nachname:'Schmidt',geburtsdatum:'03.05.1990'};
-m=post(mc,{action:'mdDirekt',...ES,mobil:'+49 160 1234567',iban4:'2051'});
-ok(m.ok&&/^[0-9a-f]{40}$/.test(m.t)&&post(mc,{action:'mdLaden',t:m.t}).ok,'Ersatzweg: Mobilnummer + IBAN-Endziffern oeffnet die Daten');
+const bisherES=M[1][col('E-Mail')];
+n0=mc.mails.length; m=post(mc,{action:'mdDirekt',...ES,email:'eva.privat@example.org',mobil:'+49 160 1234567',iban4:'2051'});
+ok(m.ok&&!m.t&&mc.mails.length===n0+2&&mc.mails[n0].to==='eva.privat@example.org'&&/\?t=/.test(mc.mails[n0].body)&&mc.mails[n0+1].to===bisherES&&/eva\.privat@example\.org/.test(mc.mails[n0+1].body)&&!/\?t=/.test(mc.mails[n0+1].body),'Ersatzweg: oeffnet nicht direkt – Link an die angegebene Adresse, Hinweis ohne Link an die hinterlegte');
+ok(ms['Datenänderungen'].rows.some(x=>x[2]==='Ersatzweg: Link verschickt'&&x[4]==='eva.privat@example.org'),'Ersatzweg: verschickter Link steht im Protokoll');
+ok(!!post(mc,{action:'mdDirekt',...ES,mobil:'+49 160 1234567',iban4:'2051'}).error,'Ersatzweg: ohne E-Mail-Adresse kein Link');
+m=post(mc,{action:'mdEinloesen',t:tk(mc.mails[n0].body)});
+ok(m.ok&&/^[0-9a-f]{40}$/.test(m.t)&&post(mc,{action:'mdLaden',t:m.t}).ok&&M[1][col('E-Mail')]===bisherES,'Ersatzweg: Link oeffnet die Daten, hinterlegte Adresse bleibt');
 n0=mc.mails.length; post(mc,{action:'mdSpeichern',t:m.t,ich:{telefon:'0160 999'}});
-ok(/Mobilnummer \+ IBAN-Endziffern/.test(mc.mails[n0+1].body),'Ersatzweg steht in der Vorstands-Mail');
-ok(!!post(mc,{action:'mdDirekt',...ES,mobil:'0160 1234567',iban4:'0000'}).error&&!!post(mc,{action:'mdDirekt',...ES,mobil:'0171 000000',iban4:'2051'}).error,'Ersatzweg: falsche Angaben abgelehnt');
-for(let q=0;q<2;q++) post(mc,{action:'mdDirekt',...ES,mobil:'0160 999',iban4:'0000'});
-ok(/Zu viele/.test(post(mc,{action:'mdDirekt',...ES,mobil:'0160 999',iban4:'2051'}).error),'Ersatzweg: nach 5 Versuchen gesperrt');
+ok(mc.mails[n0].to===bisherES&&/Mobilnummer \+ IBAN-Endziffern, Link an eva\.privat@example\.org/.test(mc.mails[n0+1].body),'Ersatzweg: Aenderung geht an die hinterlegte Adresse, Weg steht in der Vorstands-Mail');
+ok(!!post(mc,{action:'mdDirekt',...ES,email:'x@example.org',mobil:'0160 1234567',iban4:'0000'}).error&&!!post(mc,{action:'mdDirekt',...ES,email:'x@example.org',mobil:'0171 000000',iban4:'2051'}).error,'Ersatzweg: falsche Angaben abgelehnt');
+for(let q=0;q<2;q++) post(mc,{action:'mdDirekt',...ES,email:'x@example.org',mobil:'0160 999',iban4:'0000'});
+ok(/Zu viele/.test(post(mc,{action:'mdDirekt',...ES,email:'x@example.org',mobil:'0160 999',iban4:'2051'}).error),'Ersatzweg: nach 5 Versuchen gesperrt');
 { const tg=vm.runInContext('mdTelGleich',mc);
 ok(tg('0160 1234567','1601234567')&&tg('0160 1234567','+49 160 1234567')&&tg('+49 160 1234567','0160/1234567')&&tg('01601234567','+49 (0)160 1234567')&&tg('0160 1234567','09643 1234 / 0160 1234567')&&tg('1601234567','0049 160 1234567'),'Telefonvergleich: fehlende 0, Laendervorwahl, zwei Nummern');
 ok(!tg('0160 1234567','0160 1234568')&&!tg('4567','0160 1234567')&&!tg('0160 1234567','')&&!tg('','0160 1234567'),'Telefonvergleich: falsche oder zu kurze Nummer abgelehnt');

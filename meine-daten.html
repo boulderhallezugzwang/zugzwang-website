@@ -155,9 +155,9 @@
         <div class="feld"><label for="aNachname">Nachname</label><input type="text" id="aNachname" autocomplete="family-name" maxlength="100"></div>
       </div>
       <div class="feld"><label for="aGeburt">Geburtsdatum</label><input type="date" id="aGeburt" autocomplete="bday"></div>
-      <div class="feld" id="aEmailFeld"><label for="aEmail">E-Mail-Adresse, die bei uns hinterlegt ist</label><input type="email" id="aEmail" autocomplete="email" maxlength="200"></div>
+      <div class="feld" id="aEmailFeld"><label for="aEmail" id="aEmailLabel">E-Mail-Adresse, die bei uns hinterlegt ist</label><input type="email" id="aEmail" autocomplete="email" maxlength="200"></div>
       <div id="ersatz" hidden>
-        <p class="text">Dann prüfen wir stattdessen Deine Mobilnummer und die letzten vier Stellen Deiner IBAN (bei Familien: die des Hauptmitglieds).</p>
+        <p class="text">Dann prüfen wir stattdessen Deine Mobilnummer und die letzten vier Stellen Deiner IBAN (bei Familien: die des Hauptmitglieds) und schicken den Link an die Adresse, die Du oben angibst. Zur Sicherheit bekommt auch die bisher hinterlegte Adresse einen Hinweis.</p>
         <div class="reihe">
           <div class="feld"><label for="aMobil">Mobilnummer, die bei uns hinterlegt ist</label><input type="tel" id="aMobil" autocomplete="tel" maxlength="30"></div>
           <div class="feld"><label for="aIban4">Letzte 4 Stellen der IBAN</label><input type="text" id="aIban4" inputmode="numeric" maxlength="4" autocomplete="off"></div>
@@ -276,8 +276,7 @@ let ersatzweg = false;
 $('ersatzSchalter').addEventListener('click', () => {
   ersatzweg = !ersatzweg;
   $('ersatz').hidden = !ersatzweg;
-  $('aEmailFeld').hidden = ersatzweg;
-  $('aSenden').textContent = ersatzweg ? 'Meine Daten öffnen' : 'Link anfordern';
+  $('aEmailLabel').textContent = ersatzweg ? 'E-Mail-Adresse, an die wir den Link schicken sollen' : 'E-Mail-Adresse, die bei uns hinterlegt ist';
   $('ersatzSchalter').textContent = ersatzweg ? 'Doch lieber einen Link per E-Mail' : 'Ich komme nicht mehr an meine E-Mail-Adresse';
   meldung(true, '');
 });
@@ -287,16 +286,16 @@ $('anfrage').addEventListener('submit', async ev => {
   meldung(true, '');
   const basis = { vorname: $('aVorname').value.trim(), nachname: $('aNachname').value.trim(), geburtsdatum: $('aGeburt').value };
   if (!basis.vorname || !basis.nachname || !basis.geburtsdatum) { meldung(false, 'Bitte gib Vorname, Nachname und Geburtsdatum an.'); return; }
+  const email = $('aEmail').value.trim();
+  if (!/^\S+@\S+\.\S+$/.test(email)) { meldung(false, 'Bitte gib Deine E-Mail-Adresse an.'); return; }
+  let r;
   if (ersatzweg) {
     const mobil = $('aMobil').value.trim(), iban4 = $('aIban4').value.trim();
     if (!mobil || !/^[A-Za-z0-9]{4}$/.test(iban4)) { meldung(false, 'Bitte gib Deine Mobilnummer und die letzten 4 Stellen der IBAN an.'); return; }
-    const r = await rufe({ action: 'mdDirekt', ...basis, mobil, iban4 }, $('aSenden'));
-    if (r) { merkeToken(r.t); ladeDaten(); }
-    return;
+    r = await rufe({ action: 'mdDirekt', ...basis, email, mobil, iban4 }, $('aSenden'));
+  } else {
+    r = await rufe({ action: 'mdAnfrage', ...basis, email }, $('aSenden'));
   }
-  const email = $('aEmail').value.trim();
-  if (!/^\S+@\S+\.\S+$/.test(email)) { meldung(false, 'Bitte gib Deine E-Mail-Adresse an.'); return; }
-  const r = await rufe({ action: 'mdAnfrage', ...basis, email }, $('aSenden'));
   if (r) {
     $('anfrage').hidden = true;
     meldung(true, 'Wir haben Dir gerade einen Link an ' + email + ' geschickt. Er gilt 60 Minuten und lässt sich nur einmal öffnen. Schau bitte auch im Spam-Ordner nach.');

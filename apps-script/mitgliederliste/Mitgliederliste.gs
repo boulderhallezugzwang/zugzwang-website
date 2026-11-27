@@ -4461,12 +4461,15 @@ function mdTelGleich(eingabe, zelle) {
   return false;
 }
 
-// Ersatzweg ohne E-Mail: Mobilnummer + letzte 4 Stellen der IBAN
+// Ersatzweg, wenn die hinterlegte E-Mail-Adresse nicht mehr erreichbar ist: Mobilnummer +
+// letzte 4 Stellen der IBAN. Das oeffnet die Daten nicht direkt – der Link geht an eine
+// Adresse, die die Person angibt, und die bisher hinterlegte Adresse bekommt einen Hinweis.
 function mdDirekt(d) {
   var p = mdPerson(d);
   var mobil = dienstNormTel(d && d.mobil);
   var iban4 = mdIbanSauber(d && d.iban4);
-  if (!p || !mobil || !/^[A-Z0-9]{4}$/.test(iban4)) return { error: 'Bitte fülle alle Felder aus.' };
+  var email = mdText(d && d.email, 200);
+  if (!p || !mobil || !/^[A-Z0-9]{4}$/.test(iban4) || !email || !maIsEmail(email)) return { error: 'Bitte fülle alle Felder aus.' };
   if (!mdBremse('d|' + p.key)) return { error: 'Zu viele Versuche. Bitte versuche es in einer Stunde noch einmal oder melde Dich beim Vorstand.' };
   var k = mdKontext();
   var i = mdIndex(k, p.key);
@@ -4477,7 +4480,24 @@ function mdDirekt(d) {
     var iban = mdIbanSauber(k.liste[i].iban) || mdIbanSauber(k.liste[h].iban);
     var ibanOk = iban.length >= 8 && iban.slice(-4) === iban4;
     if (telOk && ibanOk) {
-      return { ok: true, t: mdTokenAnlegen('zugang', p.key, MD_GUELTIG_MIN, { weg: 'Mobilnummer + IBAN-Endziffern' }) };
+      var bisher = k.liste[i].email || k.liste[h].email;
+      var weg = 'Mobilnummer + IBAN-Endziffern, Link an ' + email;
+      var token = mdTokenAnlegen('link', p.key, MD_GUELTIG_MIN, { weg: weg });
+      helferMail(email, 'Dein Link zu Deinen Mitgliedsdaten',
+        'Hallo ' + k.liste[i].vorname + ',\n\n' +
+        'über diesen Link kannst Du Deine Mitgliedsdaten ansehen und ändern:\n\n' +
+        MD_SEITE + '?t=' + token + '\n\n' +
+        'Der Link gilt ' + MD_GUELTIG_MIN + ' Minuten und lässt sich nur einmal öffnen. Wenn Du ihn nicht angefordert hast, kannst Du diese Mail einfach ignorieren – ohne den Link ändert sich nichts.\n\n' +
+        'Für Deine Mitgliedschaft ist weiterhin die bisherige E-Mail-Adresse hinterlegt. Wenn wir Dir künftig an diese Adresse schreiben sollen, trage sie bitte in Deinen Daten ein.');
+      if (maIsEmail(bisher) && dienstNorm(bisher) !== dienstNorm(email)) {
+        helferMail(bisher, 'Zugang zu Deinen Mitgliedsdaten angefordert',
+          'Hallo ' + k.liste[i].vorname + ',\n\n' +
+          'gerade wurde ein Link zu Deinen Mitgliedsdaten angefordert – nicht an diese Adresse, sondern an ' + email + '. Dafür wurden Deine Mobilnummer und die letzten Stellen der IBAN angegeben.\n\n' +
+          'Wenn Du das selbst warst, musst Du nichts tun. Wird über den Link etwas geändert, bekommst Du dazu noch eine Mail.\n\n' +
+          'Falls Du das nicht warst, melde Dich bitte gleich bei uns: ' + VEREIN_EMAIL_FALLBACK);
+      }
+      try { mdTab(MD_LOG_TAB, MD_LOG_HEADERS).appendRow([new Date(), sheetSafe(mdName(k, i)), 'Ersatzweg: Link verschickt', sheetSafe(bisher), sheetSafe(email), 'Mobilnummer + IBAN-Endziffern']); } catch (eLog2) {}
+      return { ok: true };
     }
     // Fuer den Vorstand festhalten, woran es lag – die Person selbst erfaehrt das nicht
     var grund = [];
