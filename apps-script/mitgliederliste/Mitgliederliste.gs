@@ -4979,7 +4979,7 @@ function sbBriefText(fall) {
     'Helferdienste bei Umbauaktionen'] });
   return [
   { zitat: '„Keiner von uns ist so stark wie wir alle zusammen.“ – Gemeinsamkeit und Engagement sind die Grundlage eines erfolgreichen Vereinslebens.' },
-  { text: ['**Liebe Mitglieder,**',
+  { text: ['**' + (fall.anrede || 'Liebe Mitglieder,') + '**',
     'zunächst möchten wir uns herzlich für eure Mitgliedschaft und eure Verbundenheit mit unserem Boulderverein bedanken. Nur durch eure Unterstützung, eure Begeisterung für den Bouldersport und euren Beitrag zum Vereinsleben kann unser Verein bestehen und sich weiterentwickeln.',
     'Leider stehen wir aktuell vor einer großen Herausforderung. Um unsere Gemeinnützigkeit dauerhaft zu erhalten, müssen wir sicherstellen, dass unsere Boulderhalle weiterhin der Allgemeinheit zugänglich ist. Dies gelingt jedoch nur, wenn die Öffnungszeiten zuverlässig durch freiwillige Mitglieder betreut werden.',
     'In den vergangenen Monaten hat sich gezeigt, dass sich nicht ausreichend Freiwillige für die notwendigen Hallendienste finden. Dadurch wird es zunehmend schwierig, den Betrieb der Halle in dem Umfang aufrechtzuerhalten, der für einen gemeinnützigen Verein erforderlich ist.',
@@ -5022,6 +5022,8 @@ function sbBriefe() {
     var typ = familie ? 'familie' : (e.typ || 'erwachsen');
     var fall = { typ: typ, stand: e.stand || 'offen', betrag: ersatzBetrag(typ === 'kind' ? 'jugend' : typ) };
     fall.betragText = String(fall.betrag).replace('.', ',') + ' Euro';
+    // Persoenliche Anrede: Familien mit Familiennamen, Einzelne mit Vornamen (ohne Geschlecht, das steht nicht in der Liste)
+    fall.anrede = familie ? 'Liebe Familie ' + m.nachname + ',' : (m.vorname ? 'Hallo ' + m.vorname + ',' : 'Liebe Mitglieder,');
     var strasse = mdWert(k, i, 'Adresse'), plz = mdWert(k, i, 'PLZ'), ort = mdWert(k, i, 'Ort');
     if (!strasse || !plz || !ort) { ohneAnschrift.push(mdName(k, i)); continue; }
 
