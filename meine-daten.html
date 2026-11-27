@@ -201,6 +201,13 @@
       <label class="check" id="bSepaZeile" hidden><input type="checkbox" id="bSepa"><span>Ich ermächtige den Boulderverein Zugzwang e.V., den Mitgliedsbeitrag von diesem Konto per SEPA-Lastschrift einzuziehen. Meine Mandatsreferenz bleibt unverändert.</span></label>
     </div>
 
+    <div class="card" id="ersatzCard" hidden>
+      <h2>Arbeitsdienst</h2>
+      <p class="text" id="eText"></p>
+      <label class="check"><input type="checkbox" id="eWahl"><span id="eWahlText"></span></label>
+      <p class="hinweis">Ohne Häkchen fällt der zusätzliche Beitrag nur an, wenn in einem Jahr kein Arbeitsdienst geleistet wurde. Du kannst die Wahl hier jederzeit ändern.</p>
+    </div>
+
     <div class="card" id="famCard" hidden>
       <h2>Familienmitglieder</h2>
       <div id="famListe"></div>
@@ -310,6 +317,12 @@ function fuelle(d) {
     $('bIban').value = ''; $('bSepa').checked = false; $('bSepaZeile').hidden = true;
   }
 
+  $('ersatzCard').hidden = !d.ersatz;
+  if (d.ersatz) {
+    $('eText').textContent = 'Ab ' + d.ersatz.startJahr + ' leistet ' + (d.ersatz.familie ? 'jede Familie' : 'jedes Mitglied') + ' mit Jahreskarte einen Arbeitsdienst pro Kalenderjahr (Hallen- oder Helferdienst). Wer keinen leistet, zahlt einen zusätzlichen Beitrag von ' + d.ersatz.betrag + '.';
+    $('eWahlText').textContent = (d.ersatz.familie ? 'Wir möchten keinen Arbeitsdienst leisten und zahlen' : 'Ich möchte keinen Arbeitsdienst leisten und zahle') + ' stattdessen jedes Jahr den zusätzlichen Beitrag von ' + d.ersatz.betrag + ' per Lastschrift.';
+    $('eWahl').checked = !!d.ersatz.gewaehlt;
+  }
   $('famCard').hidden = !(d.istHaupt && (d.familie.length || d.darfHinzufuegen));
   const liste = $('famListe'); liste.textContent = '';
   d.familie.forEach((f, n) => {
@@ -371,6 +384,7 @@ $('daten').addEventListener('submit', async ev => {
       body.iban = iban; body.sepaOk = true;
     }
   }
+  if (stand.ersatz) body.ersatzGewaehlt = $('eWahl').checked;
   if (stand.istHaupt) {
     body.familie = [...document.querySelectorAll('#famListe .person')].map(p => {
       const [v, n, g, t, e, r] = p.querySelectorAll('input');

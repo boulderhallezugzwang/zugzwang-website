@@ -4530,6 +4530,29 @@ function mdTelGleich(eingabe, zelle) {
 
 // ── Daten anzeigen ──
 
+// Zusatzbeitrag statt Arbeitsdienst: nur fuer Einheiten mit Dienstpflicht (Hauptmitglied bzw.
+// Einzelmitglied; nicht Foerdermitglieder, unter 16, Befreite, Gekuendigte). Die Wahl gilt fuer
+// die ganze Familie und steht in der Spalte "Ersatzbeitrag gewählt" (Einteilung wie ersatzUebersicht).
+function mdErsatz(k, i) {
+  var m = k.liste[i];
+  if (k.hauptVon[i] !== undefined || mdGekuendigt(m.status) || /f(ö|oe)rder/i.test(m.status)) return null;
+  var fam = mdFamilie(k, i);
+  var jahr = Math.max(ersatzStartJahr(), new Date().getFullYear());
+  var st = m.status.toLowerCase();
+  var typ;
+  if (fam.length || st.indexOf('familie') !== -1) typ = 'familie';
+  else if (m.geburt && jahr - m.geburt.getFullYear() < 16) return null;
+  else if ((m.geburt && jahr - m.geburt.getFullYear() < 18) || st.indexOf('ermäßigt') !== -1 || st.indexOf('ermaessigt') !== -1) typ = 'jugend';
+  else typ = 'erwachsen';
+  if (m.befreiung || fam.some(function(j) { return k.liste[j].befreiung; })) return null;
+  var betrag = ersatzBetrag(typ);
+  if (!(betrag > 0)) return null;
+  return {
+    gewaehlt: m.gewaehlt || fam.some(function(j) { return k.liste[j].gewaehlt; }),
+    betrag: ersatzEuro(betrag), startJahr: ersatzStartJahr(), familie: typ === 'familie'
+  };
+}
+
 function mdAnsicht(k, i) {
   var istHaupt = k.hauptVon[i] === undefined;
   var out = {
@@ -4547,6 +4570,8 @@ function mdAnsicht(k, i) {
   };
   if (istHaupt) {
     out.bank = { iban: mdIbanMaske(k.liste[i].iban), kontoinhaber: k.liste[i].kontoinhaber };
+    var eb = mdErsatz(k, i);
+    if (eb) out.ersatz = eb;
     mdFamilie(k, i).forEach(function(j) {
       out.familie.push({
         id: k.liste[j].key, vorname: k.liste[j].vorname, nachname: k.liste[j].nachname,
@@ -4699,6 +4724,18 @@ function mdSpeichernGesperrt(d, tok) {
       bankGeaendert = true;
     }
     if (inhaber !== k.liste[i].kontoinhaber) aend.push({ i: i, spalte: 'Kontoinhaber', feld: 'Kontoinhaber', alt: k.liste[i].kontoinhaber, neu: inhaber });
+  }
+  // Zusatzbeitrag statt Arbeitsdienst an- oder abwaehlen (nur Einheiten mit Dienstpflicht)
+  var ersatz = mdErsatz(k, i);
+  if (ersatz && d.ersatzGewaehlt !== undefined) {
+    var will = d.ersatzGewaehlt === true;
+    if (will !== ersatz.gewaehlt) {
+      if (k.colIdx[ERSATZ_SPALTE_GEWAEHLT] === undefined) k.colIdx[ERSATZ_SPALTE_GEWAEHLT] = ersatzSpalte(k.sheet, ERSATZ_SPALTE_GEWAEHLT);
+      var jn = function(b) { return b ? 'ja' : 'nein'; };
+      aend.push({ i: i, spalte: ERSATZ_SPALTE_GEWAEHLT, feld: 'Zusatzbeitrag statt Arbeitsdienst (' + ersatz.betrag + ' pro Jahr)', alt: jn(ersatz.gewaehlt), neu: jn(will) });
+      // Abwahl gilt fuer die ganze Familie: auch bei Angehoerigen zuruecksetzen
+      if (!will) familie.forEach(function(j) { if (k.liste[j].gewaehlt) aend.push({ i: j, spalte: ERSATZ_SPALTE_GEWAEHLT, feld: 'Zusatzbeitrag', alt: 'ja', neu: 'nein', still: true }); });
+    }
   }
   aend = aend.filter(function(x) { return k.colIdx[x.spalte] !== undefined && x.alt !== x.neu && raus.indexOf(x.i) < 0; });
 

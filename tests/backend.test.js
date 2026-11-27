@@ -635,6 +635,16 @@ ok(mc.mails.length===n0+2&&mc.mails[n0].to==='eva@example.org'&&/Weg 1 → Neue 
 ok(ms['Datenänderungen'].rows.length===6&&ms['Datenänderungen'].rows[4][2]==='Straße','Aenderung protokolliert');
 n0=mc.mails.length;
 ok(post(mc,{action:'mdSpeichern',t:T1,ich:{strasse:'Neue Gasse 5'}}).geaendert===0&&mc.mails.length===n0,'ohne Aenderung keine Mail');
+// Zusatzbeitrag statt Arbeitsdienst an- und abwaehlen
+const EG=col('Ersatzbeitrag gewählt');
+m=post(mc,{action:'mdLaden',t:T1});
+ok(!!m.ersatz&&m.ersatz.gewaehlt===false&&m.ersatz.betrag==='100 €'&&m.ersatz.familie===true&&m.ersatz.startJahr===2027,'Meine Daten zeigt die Wahl zum Zusatzbeitrag (Familie, 100 €)');
+n0=mc.mails.length; m=post(mc,{action:'mdSpeichern',t:T1,ersatzGewaehlt:true});
+ok(m.ok&&m.geaendert===1&&M[1][EG]==='ja'&&m.daten.ersatz.gewaehlt===true&&/Zusatzbeitrag statt Arbeitsdienst \(100 € pro Jahr\): nein → ja/.test(mc.mails[n0].body)&&/Zusatzbeitrag statt Arbeitsdienst/.test(mc.mails[n0+1].body)&&mc.mails[n0+1].to==='vorstand@example.org','Zusatzbeitrag angewaehlt: steht in der Liste, Mail an Mitglied und Vorstand');
+ok(post(mc,{action:'mdSpeichern',t:T1,ersatzGewaehlt:true}).geaendert===0,'Zusatzbeitrag: gleiche Wahl aendert nichts');
+M[2][EG]='ja'; m=post(mc,{action:'mdSpeichern',t:T1,ersatzGewaehlt:false});
+ok(m.ok&&M[1][EG]==='nein'&&M[2][EG]==='nein'&&m.daten.ersatz.gewaehlt===false,'Zusatzbeitrag abgewaehlt: gilt fuer die ganze Familie');
+M[3][col('Dienst-Befreiung')]='Routenbau'; ok(vm.runInContext('mdErsatz(mdKontext(),2)',mc)===null&&vm.runInContext('mdErsatz(mdKontext(),1)',mc)===null,'Zusatzbeitrag: keine Wahl fuer Befreite und Angehoerige'); M[3][col('Dienst-Befreiung')]='';
 ok(/PLZ/.test(post(mc,{action:'mdSpeichern',t:T1,ich:{plz:'abc'}}).error)&&/leer/.test(post(mc,{action:'mdSpeichern',t:T1,ich:{ort:''}}).error)&&M[1][col('PLZ')]==='91275','ungueltige Eingaben abgelehnt');
 // Bankverbindung
 ok(/IBAN ist ungültig/.test(post(mc,{action:'mdSpeichern',t:T1,iban:'DE89370400440532013001',sepaOk:true}).error)&&/SEPA/.test(post(mc,{action:'mdSpeichern',t:T1,iban:IB2}).error)&&M[1][col('IBAN')]===IB1,'IBAN: Pruefziffer und Mandatsbestaetigung noetig');
