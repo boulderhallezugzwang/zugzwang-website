@@ -4939,3 +4939,161 @@ function mdEmailBestaetigen(t) {
     lock.releaseLock();
   }
 }
+
+// ═══════════════════════════════════════════════════
+// SERIENBRIEF an alle Mitglieder mit Jahreskarte
+// ═══════════════════════════════════════════════════
+// Menue "Serienbrief" in der Mitgliederliste. Erzeugt ein Google-Dokument (A4, Anschrift
+// passend fuers Fensterkuvert) mit einem Brief je Einzelmitglied bzw. je Familie:
+// wie man sich zum Dienst anmeldet, welche Daten wir gespeichert haben und wo man sie aendert.
+// Nicht angeschrieben: Foerdermitglieder (keine Jahreskarte) und Gekuendigte.
+// sbBriefe() liefert nur Daten (testbar), sbDokument() setzt sie ins Dokument.
+
+var SB_ABSENDER = 'Boulderverein Zugzwang e.V. · Neuhauser Straße 1 · 91275 Auerbach i.d.OPf.';
+var SB_SEITE_DIENST = 'zugzwang-auerbach.de/verein.html';
+var SB_SEITE_DATEN = 'zugzwang-auerbach.de/meine-daten.html';
+
+function sbBriefe() {
+  var k = mdKontext();
+  var letzte = k.sheet.getLastRow();
+  if (letzte >= 2) {
+    var alle = k.sheet.getRange(2, 1, letzte - 1, k.breite).getValues();
+    for (var z = 0; z < alle.length; z++) k.zeilen[z + 2] = alle[z];
+  }
+  var jahr = Math.max(ersatzStartJahr(), new Date().getFullYear());
+  var ueb = ersatzUebersicht(jahr, false);
+  var einheit = {};
+  ueb.einheiten.forEach(function(e) { einheit[e.row] = e; });
+  var leer = function(v) { return v ? v : '– (bitte ergänzen)'; };
+  var briefe = [], ohneAnschrift = [], unklar = ueb.unklar.map(function(u) { return u.vorname + ' ' + u.nachname; });
+
+  for (var i = 0; i < k.liste.length; i++) {
+    var m = k.liste[i];
+    if (k.hauptVon[i] !== undefined) continue;                 // Angehoerige stehen im Brief des Hauptmitglieds
+    if (mdGekuendigt(m.status)) continue;
+    if (/f(ö|oe)rder/i.test(m.status)) continue;               // ohne Jahreskarte
+    var fam = mdFamilie(k, i).filter(function(j) { return !mdGekuendigt(k.liste[j].status); });
+    var e = einheit[m.row] || {};
+    var typ = fam.length ? 'familie' : (e.typ || 'erwachsen');
+    var familie = typ === 'familie';
+    var T = function(du, ihr) { return familie ? ihr : du; };
+    var strasse = mdWert(k, i, 'Adresse'), plz = mdWert(k, i, 'PLZ'), ort = mdWert(k, i, 'Ort');
+    if (!strasse || !plz || !ort) { ohneAnschrift.push(mdName(k, i)); continue; }
+
+    // Dienst: was fuer diese Einheit gilt
+    var betrag = ersatzBetrag(typ === 'kind' ? 'jugend' : typ);
+    var euro = String(betrag).replace('.', ',') + ' €';
+    var regel;
+    if (e.stand === 'kind') regel = 'Für Dich gilt das noch nicht: Die Dienstpflicht beginnt erst mit 16 Jahren. Mithelfen darfst Du natürlich trotzdem jederzeit.';
+    else if (e.stand === 'befreit') regel = T('Du bist', 'Ihr seid') + ' vom Dienst befreit – ' + T('Du musst', 'Ihr müsst') + ' nichts weiter tun. Über freiwillige Hilfe freuen wir uns trotzdem.';
+    else if (e.stand === 'gewaehlt') regel = T('Du hast', 'Ihr habt') + ' im Mitgliedsantrag den Ersatzbeitrag statt des Dienstes gewählt (' + euro + ' pro Jahr). ' + T('Möchtest Du', 'Möchtet Ihr') + ' doch lieber einen Dienst übernehmen, ' + T('melde Dich', 'meldet Euch') + ' einfach beim Vorstand.';
+    else regel = (familie ? 'Für Euch als Familie genügt ein Dienst pro Jahr, egal wer ihn übernimmt.' : 'Für Dich heißt das: ein Dienst pro Jahr.') +
+      (betrag > 0 ? ' Wer keinen Dienst leistet, zahlt am Jahresende einen Ersatzbeitrag – für ' + T('Dich', 'Euch') + ' wären das ' + euro + '.' : '');
+
+    var daten = [
+      ['Name', mdName(k, i)],
+      ['Anschrift', strasse + ', ' + plz + ' ' + ort],
+      ['Geburtsdatum', leer(mdWert(k, i, 'Geburtsdatum'))],
+      ['E-Mail', leer(mdWert(k, i, 'E-Mail'))],
+      ['Mobilnummer', leer(mdWert(k, i, 'Telefon Mobil'))],
+      ['Mitgliedschaft', leer(m.status)],
+      ['Mitglied seit', leer(dienstDatumDE(m.eintritt))],
+      ['Mandatsreferenz', leer(m.mandatsref)],
+      ['Kontoinhaber', leer(m.kontoinhaber)],
+      ['IBAN', mdIbanSauber(m.iban).length >= 8 ? 'endet auf ' + mdIbanSauber(m.iban).slice(-4) : '– (keine Bankverbindung hinterlegt)']
+    ];
+    fam.forEach(function(j, n) {
+      var kontakt = [mdWert(k, j, 'E-Mail'), mdWert(k, j, 'Telefon Mobil')].filter(function(x) { return x; }).join(', ');
+      daten.push([n === 0 ? 'Familienmitglieder' : '', mdName(k, j) + ', geb. ' + leer(mdWert(k, j, 'Geburtsdatum')) + (kontakt ? ' (' + kontakt + ')' : '')]);
+    });
+
+    briefe.push({
+      sort: dienstNorm(m.nachname + ' ' + m.vorname),
+      anschrift: [familie ? 'Familie ' + m.nachname : mdName(k, i), familie ? 'z. Hd. ' + mdName(k, i) : '', strasse, plz + ' ' + ort].filter(function(x) { return x; }),
+      betreff: T('Dein', 'Euer') + ' Dienst für den Verein ab ' + ueb.startJahr + ' – und ' + T('Deine', 'Eure') + ' Mitgliedsdaten',
+      anrede: familie ? 'Hallo ' + m.vorname + ', hallo Familie ' + m.nachname + ',' : 'Hallo ' + m.vorname + ',',
+      abschnitte: [
+        { text: ['unsere Boulderhalle lebt davon, dass alle mit anpacken. Ab ' + ueb.startJahr + ' leistet deshalb jedes Mitglied mit Jahreskarte einen Hallen- oder Helferdienst pro Kalenderjahr. ' + regel] },
+        { titel: 'So ' + T('meldest Du Dich', 'meldet Ihr Euch') + ' zum Dienst an', text: [
+          '1. ' + T('Öffne', 'Öffnet') + ' ' + SB_SEITE_DIENST + ' und ' + T('geh', 'geht') + ' zu „Hallendienst“ oder „Helferdienste“.',
+          '2. ' + T('Such Dir', 'Sucht Euch') + ' einen freien Termin aus und ' + T('trag Dich', 'tragt Euch') + ' mit Namen und E-Mail-Adresse ein. Hallendienst ist die Aufsicht während der Öffnungszeiten, Helferdienste sind Arbeitseinsätze rund um die Halle.',
+          '3. Am Tag des Dienstes ' + T('quittierst Du', 'quittiert Ihr') + ' ihn am iPad in der Halle mit einer Unterschrift. Erst der quittierte Dienst zählt.'] },
+        { titel: T('Deine', 'Eure') + ' Daten bei uns', text: ['Diese Angaben haben wir zu ' + T('Deiner', 'Eurer') + ' Mitgliedschaft gespeichert. Bitte ' + T('prüfe', 'prüft') + ', ob alles stimmt:'], daten: daten },
+        { titel: 'Daten selbst ändern', text: [
+          'Stimmt etwas nicht mehr, ' + T('kannst Du', 'könnt Ihr') + ' es selbst ändern: ' + SB_SEITE_DATEN + '. Zur Anmeldung ' + T('gibst Du', 'gebt Ihr') + ' Name, Geburtsdatum, Mobilnummer und die letzten vier Stellen der IBAN so an, wie sie oben stehen. Wir schicken dann einen Link an die hinterlegte E-Mail-Adresse.',
+          'Ist die E-Mail-Adresse oben falsch oder fehlt sie, ' + T('schreib', 'schreibt') + ' uns bitte kurz: ' + VEREIN_EMAIL_FALLBACK] }
+      ],
+      gruss: ['Sportliche Grüße', 'Euer Vorstand', 'Boulderverein Zugzwang e.V.']
+    });
+  }
+  briefe.sort(function(a, b) { return a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0; });
+  return { briefe: briefe, ohneAnschrift: ohneAnschrift, unklar: unklar };
+}
+
+// Setzt die Briefe in ein neues Google-Dokument und gibt dessen Adresse zurueck.
+function sbDokument(briefe, titel) {
+  var doc = DocumentApp.create(titel);
+  var body = doc.getBody();
+  body.setPageWidth(595.28).setPageHeight(841.89);            // A4
+  body.setMarginTop(36).setMarginBottom(42).setMarginLeft(71).setMarginRight(57);
+  var links = DocumentApp.HorizontalAlignment.LEFT;
+  var absatz = function(text, groesse, opt) {
+    opt = opt || {};
+    var p = body.appendParagraph(text);
+    p.setAlignment(opt.rechts ? DocumentApp.HorizontalAlignment.RIGHT : links);
+    p.setSpacingBefore(opt.vor || 0).setSpacingAfter(opt.nach === undefined ? 4 : opt.nach).setLineSpacing(1.1);
+    p.editAsText().setFontFamily('Arial').setFontSize(groesse).setBold(!!opt.fett).setUnderline(!!opt.unterstrichen).setForegroundColor(opt.farbe || '#000000');
+    return p;
+  };
+  var datum = Utilities.formatDate(new Date(), 'Europe/Berlin', 'dd.MM.yyyy');
+  briefe.forEach(function(b, n) {
+    if (n > 0) body.appendPageBreak();
+    // Briefkopf; der Abstand danach schiebt die Anschrift ins Fenster (45 mm von oben)
+    absatz('BOULDERVEREIN ZUGZWANG E.V.', 15, { fett: true, nach: 68 });
+    absatz(SB_ABSENDER, 7, { unterstrichen: true, farbe: '#444444', nach: 6 });
+    b.anschrift.forEach(function(zeile, z) { absatz(zeile, 11, { nach: z === b.anschrift.length - 1 ? 46 + (4 - b.anschrift.length) * 14 : 0 }); });
+    absatz('Auerbach, ' + datum, 10, { rechts: true, nach: 14 });
+    absatz(b.betreff, 11, { fett: true, nach: 12 });
+    absatz(b.anrede, 10, { nach: 6 });
+    b.abschnitte.forEach(function(a) {
+      if (a.titel) absatz(a.titel, 10, { fett: true, vor: 6, nach: 3 });
+      a.text.forEach(function(t) { absatz(t, 10); });
+      if (a.daten) {
+        var tab = body.appendTable(a.daten);
+        tab.setBorderWidth(0);
+        tab.setColumnWidth(0, 120);
+        for (var r = 0; r < tab.getNumRows(); r++) {
+          for (var c = 0; c < 2; c++) {
+            var zelle = tab.getCell(r, c);
+            zelle.setPaddingTop(1).setPaddingBottom(1).setPaddingLeft(0);
+            zelle.editAsText().setFontFamily('Arial').setFontSize(10).setBold(c === 0);
+          }
+        }
+      }
+    });
+    b.gruss.forEach(function(g, z) { absatz(g, 10, { vor: z === 0 ? 10 : 0, nach: 0 }); });
+  });
+  if (body.getNumChildren() > 1 && body.getChild(0).getType() === DocumentApp.ElementType.PARAGRAPH && !body.getChild(0).asParagraph().getText()) {
+    body.removeChild(body.getChild(0));                       // leerer Absatz, mit dem jedes neue Dokument beginnt
+  }
+  doc.saveAndClose();
+  return doc.getUrl();
+}
+
+function sbErzeuge(nurProbe) {
+  var ui = SpreadsheetApp.getUi();
+  var d = sbBriefe();
+  if (!d.briefe.length) { ui.alert('Serienbrief', 'Keine Mitglieder mit Jahreskarte und Anschrift gefunden.', ui.ButtonSet.OK); return; }
+  var briefe = nurProbe ? d.briefe.slice(0, 3) : d.briefe;
+  var url = sbDokument(briefe, 'Serienbrief Jahreskarte ' + Utilities.formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd HH:mm') + (nurProbe ? ' (Probe)' : ''));
+  var esc = function(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+  var html = '<div style="font-family:Arial,sans-serif;font-size:13px;line-height:1.5">' +
+    '<p><b>' + briefe.length + ' Brief' + (briefe.length === 1 ? '' : 'e') + '</b> erzeugt' + (nurProbe ? ' (Probe – insgesamt wären es ' + d.briefe.length + ')' : '') + '.</p>' +
+    '<p><a href="' + url + '" target="_blank">Dokument öffnen</a></p>' +
+    (d.ohneAnschrift.length ? '<p><b>Ohne vollständige Anschrift – kein Brief:</b><br>' + d.ohneAnschrift.map(esc).join('<br>') + '</p>' : '') +
+    (d.unklar.length ? '<p><b>Familie nicht zuzuordnen – stehen in keinem Brief:</b><br>' + d.unklar.map(esc).join('<br>') + '</p>' : '') +
+    '<p style="color:#666">Das Dokument enthält persönliche Daten. Bitte nach dem Drucken löschen oder nicht freigeben.</p></div>';
+  ui.showModalDialog(HtmlService.createHtmlOutput(html).setWidth(420).setHeight(360), 'Serienbrief Jahreskarte');
+}
+function sbProbe() { sbErzeuge(true); }
+function sbAlle() { sbErzeuge(false); }
