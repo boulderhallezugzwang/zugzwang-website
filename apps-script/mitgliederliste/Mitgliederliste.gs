@@ -4945,13 +4945,41 @@ function mdEmailBestaetigen(t) {
 // ═══════════════════════════════════════════════════
 // Menue "Serienbrief" in der Mitgliederliste. Erzeugt ein Google-Dokument (A4, Anschrift
 // passend fuers Fensterkuvert) mit einem zweiseitigen Brief je Einzelmitglied bzw. je Familie:
-// wie man sich zum Dienst anmeldet, welche Daten wir gespeichert haben und wo man sie aendert.
+// der Brief des Vorstands zum Arbeitsdienst (SB_BRIEF), danach die Anleitung: wie man sich zum
+// Dienst eintraegt, welche Daten wir gespeichert haben und wo man sie aendert.
 // Nicht angeschrieben: Foerdermitglieder (keine Jahreskarte) und Gekuendigte.
 // sbBriefe() liefert nur Daten (testbar), sbDokument() setzt sie ins Dokument.
 
 var SB_ABSENDER = 'Boulderverein Zugzwang e.V. · Neuhauser Straße 1 · 91275 Auerbach i.d.OPf.';
 var SB_SEITE_DIENST = 'zugzwang-auerbach.de/verein.html';
 var SB_SEITE_DATEN = 'zugzwang-auerbach.de/meine-daten.html';
+
+// Brief des Vorstands (Vorlage "Arbeitsdienst Serienbrief II" vom 10.11.2026), woertlich uebernommen.
+// **fett**; liste: Zeichenkette oder { t, unter: [...] }.
+var SB_BRIEF = [
+  { zitat: '„Keiner von uns ist so stark wie wir alle zusammen.“ – Gemeinsamkeit und Engagement sind die Grundlage eines erfolgreichen Vereinslebens.' },
+  { text: ['**Liebe Mitglieder,**',
+    'zunächst möchten wir uns herzlich für eure Mitgliedschaft und eure Verbundenheit mit unserem Boulderverein bedanken. Nur durch eure Unterstützung, eure Begeisterung für den Bouldersport und euren Beitrag zum Vereinsleben kann unser Verein bestehen und sich weiterentwickeln.',
+    'Leider stehen wir aktuell vor einer großen Herausforderung. Um unsere Gemeinnützigkeit dauerhaft zu erhalten, müssen wir sicherstellen, dass unsere Boulderhalle weiterhin der Allgemeinheit zugänglich ist. Dies gelingt jedoch nur, wenn die Öffnungszeiten zuverlässig durch freiwillige Mitglieder betreut werden.',
+    'In den vergangenen Monaten hat sich gezeigt, dass sich nicht ausreichend Freiwillige für die notwendigen Hallendienste finden. Dadurch wird es zunehmend schwierig, den Betrieb der Halle in dem Umfang aufrechtzuerhalten, der für einen gemeinnützigen Verein erforderlich ist.',
+    'Vor diesem Hintergrund wurde auf der letzten Jahreshauptversammlung folgender Beschluss gefasst:'],
+    liste: [
+      'Jedes Mitglied mit einer Jahreskarte ist verpflichtet, **innerhalb eines Kalenderjahres einen Arbeitsdienst** zu leisten.',
+      'Familienkartenbesitzer leisten jeweils **zwei Arbeitsdienste pro Kalenderjahr**.',
+      'Mitglieder, die aus persönlichen, beruflichen oder gesundheitlichen Gründen keinen Arbeitsdienst leisten können, haben die Möglichkeit, dies unmittelbar mitzuteilen. In diesem Fall wird ein zusätzlicher Vereinsbeitrag in Höhe von **100 Euro pro Jahr** erhoben.',
+      'Der zusätzliche Beitrag von **100 Euro** wird ebenfalls fällig, wenn ein verpflichtender Arbeitsdienst im Laufe des Kalenderjahres nicht erbracht wurde.',
+      { t: 'unter Arbeitsdienste fallen:', unter: [
+        'Hallendienste im Rahmen der Öffnungszeiten',
+        'Helferdienste bei Veranstaltungen, Abschraub- oder Entrümpelungsaktionen',
+        'Helferdienste bei Umbauaktionen'] }] },
+  { text: [
+    'Diese Regelung dient nicht dazu, einzelne Mitglieder zu belasten, sondern soll sicherstellen, dass die notwendigen Aufgaben auf viele Schultern verteilt werden und die Boulderhalle weiterhin für die Allgemeinheit geöffnet bleiben kann. Nur wenn wir gemeinsam Verantwortung übernehmen, können wir den Vereinszweck erfüllen und den Fortbestand unseres Vereins langfristig sichern.',
+    'Wir bitten euch daher um Verständnis für diese Maßnahme und danken bereits heute allen Mitgliedern, die sich durch ihren Arbeitsdienst aktiv für den Verein engagieren. Euer Einsatz ist von unschätzbarem Wert und trägt wesentlich dazu bei, dass unsere Boulderhalle auch in Zukunft ein Ort für Sport, Begegnung und Gemeinschaft bleibt.',
+    'Vielen Dank für eure Unterstützung und eure Bereitschaft, unseren Verein gemeinsam zu stärken.',
+    'Mit sportlichen Grüßen',
+    '**Die Vorstandschaft**',
+    '_des Bouldervereins_'] }
+];
 
 function sbBriefe() {
   var k = mdKontext();
@@ -4965,7 +4993,7 @@ function sbBriefe() {
   var einheit = {};
   ueb.einheiten.forEach(function(e) { einheit[e.row] = e; });
   var leer = function(v) { return v ? v : '– (bitte ergänzen)'; };
-  var frist = dienstAustragenTage(), sperre = dienstHdSperreTage(), limit = dienstLimit();
+  var frist = dienstAustragenTage();
   var briefe = [], ohneAnschrift = [], unklar = ueb.unklar.map(function(u) { return u.vorname + ' ' + u.nachname; });
 
   for (var i = 0; i < k.liste.length; i++) {
@@ -4975,23 +5003,10 @@ function sbBriefe() {
     if (/f(ö|oe)rder/i.test(m.status)) continue;               // ohne Jahreskarte
     var fam = mdFamilie(k, i).filter(function(j) { return !mdGekuendigt(k.liste[j].status); });
     var e = einheit[m.row] || {};
-    var typ = fam.length ? 'familie' : (e.typ || 'erwachsen');
-    var familie = typ === 'familie';
-    var T = function(du, ihr) { return familie ? ihr : du; };
+    var familie = fam.length > 0 || e.typ === 'familie';
     var strasse = mdWert(k, i, 'Adresse'), plz = mdWert(k, i, 'PLZ'), ort = mdWert(k, i, 'Ort');
     if (!strasse || !plz || !ort) { ohneAnschrift.push(mdName(k, i)); continue; }
 
-    // Dienst: was fuer diese Einheit gilt
-    var betrag = ersatzBetrag(typ === 'kind' ? 'jugend' : typ);
-    var euro = String(betrag).replace('.', ',') + ' €';
-    var regel;
-    if (e.stand === 'kind') regel = 'Für Dich gilt das noch nicht: Die Dienstpflicht beginnt erst mit 16 Jahren. Mithelfen darfst Du natürlich trotzdem jederzeit.';
-    else if (e.stand === 'befreit') regel = T('Du bist', 'Ihr seid') + ' vom Dienst befreit – ' + T('Du musst', 'Ihr müsst') + ' nichts weiter tun. Über freiwillige Hilfe freuen wir uns trotzdem.';
-    else if (e.stand === 'gewaehlt') regel = T('Du hast', 'Ihr habt') + ' im Mitgliedsantrag den Ersatzbeitrag statt des Dienstes gewählt (' + euro + ' pro Jahr). ' + T('Möchtest Du', 'Möchtet Ihr') + ' doch lieber einen Dienst übernehmen, ' + T('melde Dich', 'meldet Euch') + ' einfach beim Vorstand.';
-    else regel = (familie ? 'Für Euch als Familie genügt ein Dienst pro Jahr, egal wer ihn übernimmt.' : 'Für Dich heißt das: ein Dienst pro Jahr.') +
-      (betrag > 0 ? ' Wer keinen Dienst leistet, zahlt am Jahresende einen Ersatzbeitrag – für ' + T('Dich', 'Euch') + ' wären das ' + euro + '.' : '');
-
-    var eu = function(t) { return String(ersatzBetrag(t)).replace('.', ',') + ' €'; };
     var daten = [
       ['Name', mdName(k, i)],
       ['Anschrift', strasse + ', ' + plz + ' ' + ort],
@@ -5012,40 +5027,19 @@ function sbBriefe() {
     briefe.push({
       sort: dienstNorm(m.nachname + ' ' + m.vorname),
       anschrift: [familie ? 'Familie ' + m.nachname : mdName(k, i), familie ? 'z. Hd. ' + mdName(k, i) : '', strasse, plz + ' ' + ort].filter(function(x) { return x; }),
-      betreff: T('Dein', 'Euer') + ' Dienst für den Verein ab ' + ueb.startJahr + ' – und ' + T('Deine', 'Eure') + ' Mitgliedsdaten',
-      anrede: familie ? 'Hallo ' + m.vorname + ', hallo Familie ' + m.nachname + ',' : 'Hallo ' + m.vorname + ',',
-      abschnitte: [
-        { text: ['unsere Boulderhalle lebt davon, dass alle mit anpacken. Ab ' + ueb.startJahr + ' leistet deshalb jedes Mitglied mit Jahreskarte einen Hallen- oder Helferdienst pro Kalenderjahr. ' + regel,
-          'In diesem Brief ' + T('findest Du', 'findet Ihr') + ', wie das Ganze abläuft, welche Daten wir zu ' + T('Deiner', 'Eurer') + ' Mitgliedschaft gespeichert haben und wie ' + T('Du', 'Ihr') + ' sie selbst ' + T('ändern kannst', 'ändern könnt') + '.'] },
-        { titel: 'Ablauf eines Dienstes', text: [
-          '1. Eintragen auf der Vereinsseite ' + SB_SEITE_DIENST + ' (Hallendienst oder Helferdienst). Eintragen können sich nur Mitglieder.',
-          '2. Bestätigungsmail mit Link zum Austragen (bis ' + frist + ' Tage vor dem Dienst).',
-          '3. Erinnerung drei Tage vor dem Dienst.',
-          '4. Am Tag des Dienstes am iPad in der Halle quittieren: eigenen Namen antippen, unterschreiben, fertig. Das geht nur am Tag des Dienstes ab Dienstbeginn.',
-          '5. Vergessen zu quittieren? Kurz beim Vorstand melden, er trägt den Dienst nach.'] },
-        { titel: 'Ersatzbeitrag ab ' + ueb.startJahr, liste: [
-          'Pro Kalenderjahr ein Hallen- oder Helferdienst je Erwachsenem, je Familie und je ermäßigtem Mitglied ab 16.',
-          'Wer keinen Dienst leistet, zahlt: Erwachsene ' + eu('erwachsen') + ', Familie ' + eu('familie') + ' pauschal, ermäßigt ab 16 (Schüler, Studenten, Jugendliche) ' + eu('jugend') + '.',
-          'Keine Pflicht: unter 16, Fördermitglieder, Eintritt ab 1. November (im Eintrittsjahr), vom Vorstand Befreite. Wer beim Eintritt noch keine 16 ist, ist im Eintrittsjahr frei.',
-          'Wer im Antrag „Ersatzbeitrag“ gewählt hat, zahlt jedes Jahr und muss keinen Dienst leisten. Die Wahl gilt, bis sie beim Vorstand geändert wird.',
-          'Nur quittierte Dienste zählen. Jeder Dienst gehört zu dem Jahr, in dem er stattfindet; am 1. Januar beginnt die Zählung wieder bei 0.',
-          'Die Beitragsordnung steht auf zugzwang-auerbach.de/info.html (Tab „Beitragsordnung“).'] },
-        { titel: 'Hallendienst, Helferdienste und Warteliste', neueSeite: true, liste: [
-          'Hallendienst ist die Aufsicht während der Öffnungszeiten. Ein Helferdienst ist ein Arbeitseinsatz mit festgelegter Helferzahl.',
-          'Sind bei einem Helferdienst alle Plätze belegt, kommt man auf die Warteliste und rückt automatisch nach, wenn ein Platz frei wird. Solange zählt der Dienst noch nicht.',
-          'Austragen geht per Link in der Bestätigungsmail, bis ' + frist + ' Tage vor dem Dienst. Danach bitte direkt beim Vorstand melden.',
-          'Wer sich im Jahr schon ' + limit + '-mal für einen Dienst gemeldet hat, lässt anderen den Vortritt: Weitere Hallendienste lassen sich dann erst ' + sperre + ' Tage vor dem Termin übernehmen, falls er noch frei ist. Bei Helferdiensten ist man herzlich willkommen, belegt aber keinen der Helferplätze.'].filter(function(x) { return limit > 0 || x.indexOf('Vortritt') === -1; }) },
-        { titel: 'Erinnerungen per E-Mail', liste: [
-          'Drei Tage vor jedem Hallen- und Helferdienst an die Eingetragenen.',
-          'Anfang April, August und Oktober ein Zwischenstand an alle mit Dienstpflicht, ab ' + ueb.startJahr + '.',
-          'Am 2. Januar eine Mail an alle ohne Dienst im Vorjahr, bevor der Ersatzbeitrag eingezogen wird – erstmals am 2. Januar ' + (ueb.startJahr + 1) + '.',
-          'Sagt der Vorstand einen Dienst ab, bekommen die Eingetragenen eine Mail. Ein abgesagter Termin zählt nicht als Dienst.'] },
-        { titel: T('Deine', 'Eure') + ' Daten bei uns', text: ['Diese Angaben haben wir zu ' + T('Deiner', 'Eurer') + ' Mitgliedschaft gespeichert. Bitte ' + T('prüfe', 'prüft') + ', ob alles stimmt:'], daten: daten },
+      abschnitte: SB_BRIEF.concat([
+        { titel: 'Anleitung: Arbeitsdienst und eure Mitgliedsdaten', gross: true },
+        { titel: 'So tragt ihr euch für einen Arbeitsdienst ein', text: [
+          '1. Auf ' + SB_SEITE_DIENST + ' findet ihr unter „Hallendienst“ und „Helferdienste“ alle freien Termine. Termin aussuchen und mit Namen und E-Mail-Adresse eintragen.',
+          '2. Ihr bekommt eine Bestätigung per E-Mail. Über den Link darin könnt ihr euch bis ' + frist + ' Tage vor dem Dienst wieder austragen. Drei Tage vor dem Dienst erinnern wir euch.',
+          '3. Sind bei einem Helferdienst alle Plätze belegt, kommt ihr auf die Warteliste und rückt automatisch nach, wenn ein Platz frei wird.',
+          '4. Am Tag des Dienstes quittiert ihr ihn am iPad in der Halle: Namen antippen, unterschreiben, fertig. **Nur quittierte Dienste zählen.**',
+          'Die Regelung gilt ab dem Kalenderjahr ' + ueb.startJahr + '.'] },
+        { titel: 'Eure Daten bei uns', text: ['Diese Angaben haben wir zu eurer Mitgliedschaft gespeichert. Bitte prüft, ob alles stimmt:'], daten: daten },
         { titel: 'Daten selbst ändern', text: [
-          'Stimmt etwas nicht mehr, ' + T('kannst Du', 'könnt Ihr') + ' es selbst ändern: ' + SB_SEITE_DATEN + '. Zur Anmeldung ' + T('gibst Du', 'gebt Ihr') + ' Name, Geburtsdatum, Mobilnummer und die letzten vier Stellen der IBAN so an, wie sie oben stehen. Wir schicken dann einen Link an die hinterlegte E-Mail-Adresse.',
-          'Ist die E-Mail-Adresse oben falsch oder fehlt sie, ' + T('schreib', 'schreibt') + ' uns bitte kurz: ' + VEREIN_EMAIL_FALLBACK] }
-      ],
-      gruss: ['Sportliche Grüße', 'Euer Vorstand', 'Boulderverein Zugzwang e.V.']
+          'Stimmt etwas nicht mehr, könnt ihr es selbst ändern: ' + SB_SEITE_DATEN + '. Zur Anmeldung gebt ihr Name, Geburtsdatum, Mobilnummer und die letzten vier Stellen der IBAN so an, wie sie oben stehen. Wir schicken dann einen Link an die hinterlegte E-Mail-Adresse.',
+          'Ist die E-Mail-Adresse oben falsch oder fehlt sie, schreibt uns bitte kurz: ' + VEREIN_EMAIL_FALLBACK] }
+      ])
     });
   }
   briefe.sort(function(a, b) { return a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0; });
@@ -5059,12 +5053,20 @@ function sbDokument(briefe, titel) {
   body.setPageWidth(595.28).setPageHeight(841.89);            // A4
   body.setMarginTop(36).setMarginBottom(42).setMarginLeft(71).setMarginRight(57);
   var links = DocumentApp.HorizontalAlignment.LEFT;
-  var absatz = function(text, groesse, opt) {
+  // **fett** und _kursiv_ (nur ganze Zeile) aus dem Text holen
+  var absatz = function(roh, groesse, opt) {
     opt = opt || {};
+    var kursiv = /^_.*_$/.test(roh);
+    if (kursiv) roh = roh.slice(1, -1);
+    var teile = roh.split('**'), text = teile.join(''), fett = [], pos = 0;
+    teile.forEach(function(t, n) { if (n % 2 === 1 && t.length) fett.push([pos, pos + t.length - 1]); pos += t.length; });
     var p = body.appendParagraph(text);
     p.setAlignment(opt.rechts ? DocumentApp.HorizontalAlignment.RIGHT : links);
-    p.setSpacingBefore(opt.vor || 0).setSpacingAfter(opt.nach === undefined ? 4 : opt.nach).setLineSpacing(1.1);
-    p.editAsText().setFontFamily('Arial').setFontSize(groesse).setBold(!!opt.fett).setUnderline(!!opt.unterstrichen).setForegroundColor(opt.farbe || '#000000');
+    p.setSpacingBefore(opt.vor || 0).setSpacingAfter(opt.nach === undefined ? 5 : opt.nach).setLineSpacing(1.1);
+    p.setIndentStart(opt.einzug || 0).setIndentFirstLine(opt.einzugErste === undefined ? (opt.einzug || 0) : opt.einzugErste);
+    var t = p.editAsText();
+    t.setFontFamily('Arial').setFontSize(groesse).setBold(!!opt.fett).setItalic(kursiv || !!opt.kursiv).setUnderline(!!opt.unterstrichen).setForegroundColor(opt.farbe || '#000000');
+    fett.forEach(function(f) { t.setBold(f[0], f[1], true); });
     return p;
   };
   var datum = Utilities.formatDate(new Date(), 'Europe/Berlin', 'dd.MM.yyyy');
@@ -5073,15 +5075,16 @@ function sbDokument(briefe, titel) {
     // Briefkopf; der Abstand danach schiebt die Anschrift ins Fenster (45 mm von oben)
     absatz('BOULDERVEREIN ZUGZWANG E.V.', 15, { fett: true, nach: 68 });
     absatz(SB_ABSENDER, 7, { unterstrichen: true, farbe: '#444444', nach: 6 });
-    b.anschrift.forEach(function(zeile, z) { absatz(zeile, 11, { nach: z === b.anschrift.length - 1 ? 46 + (4 - b.anschrift.length) * 14 : 0 }); });
-    absatz('Auerbach, ' + datum, 10, { rechts: true, nach: 14 });
-    absatz(b.betreff, 11, { fett: true, nach: 12 });
-    absatz(b.anrede, 10, { nach: 6 });
+    b.anschrift.forEach(function(zeile, z) { absatz(zeile, 11, { nach: z === b.anschrift.length - 1 ? 40 + (4 - b.anschrift.length) * 14 : 0 }); });
+    absatz('Auerbach, ' + datum, 10, { rechts: true, nach: 12 });
     b.abschnitte.forEach(function(a) {
-      if (a.neueSeite) body.appendPageBreak();
-      if (a.titel) absatz(a.titel, 10, { fett: true, vor: a.neueSeite ? 0 : 6, nach: 3 });
+      if (a.zitat) absatz(a.zitat, 10, { kursiv: true, einzug: 10, nach: 8 });
+      if (a.titel) absatz(a.titel, a.gross ? 11 : 10, { fett: true, vor: a.gross ? 16 : 6, nach: 3 });
       (a.text || []).forEach(function(t) { absatz(t, 10); });
-      (a.liste || []).forEach(function(t) { absatz('•  ' + t, 10, { nach: 3 }).setIndentStart(12).setIndentFirstLine(0); });
+      (a.liste || []).forEach(function(l) {
+        absatz('•  ' + (l.t || l), 10, { nach: 3, einzug: 26, einzugErste: 14 });
+        (l.unter || []).forEach(function(u) { absatz('–  ' + u, 10, { nach: 2, einzug: 50, einzugErste: 38 }); });
+      });
       if (a.daten) {
         var tab = body.appendTable(a.daten);
         tab.setBorderWidth(0);
@@ -5095,7 +5098,6 @@ function sbDokument(briefe, titel) {
         }
       }
     });
-    b.gruss.forEach(function(g, z) { absatz(g, 10, { vor: z === 0 ? 10 : 0, nach: 0 }); });
   });
   if (body.getNumChildren() > 1 && body.getChild(0).getType() === DocumentApp.ElementType.PARAGRAPH && !body.getChild(0).asParagraph().getText()) {
     body.removeChild(body.getChild(0));                       // leerer Absatz, mit dem jedes neue Dokument beginnt
