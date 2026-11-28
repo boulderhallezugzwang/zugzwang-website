@@ -5208,8 +5208,8 @@ function sbAlle() { sbErzeuge(false); }
 // dreimk_ergebnis = ja macht Mannschafts- und Einzelwertung fuer alle sichtbar –
 // sonst sieht jeder nur seine eigenen Ergebnisse (Stand bleibt bis zur Bekanntgabe geheim).
 // Wer sich eintraegt, waehlt ein Passwort (zweimal eingeben, keine E-Mail) und bekommt
-// einen Schluessel, der auf seinem Geraet liegt; damit aendert er seine Ergebnisse.
-// Auf einem anderen Geraet meldet er sich mit Mannschaft, Name und Passwort wieder an.
+// einen Schluessel, damit er auf dem Geraet angemeldet bleibt. Auf jedem weiteren Geraet
+// meldet er sich mit Mannschaft, Name und Passwort an – das Passwort ist der Schutz.
 // In der Tabelle „3mK“ kann der Vorstand jederzeit Zeilen korrigieren oder loeschen.
 var DMK_TAB = '3mK';
 var DMK_KOPF = ['ID', 'Mannschaft', 'Name', 'Boulder', 'Bier', 'Liegestütze', 'Punkte', 'Tops', 'Zonen', 'Geändert', 'Schlüssel', 'Passwort'];
@@ -5218,6 +5218,7 @@ var DMK_BOULDER = 30;        // geschraubte Boulder
 var DMK_MAX_TEAM = 10;       // Finalisten je Mannschaft – wer darueber liegt, wird trotzdem eingetragen, der Vorstand bekommt eine Mail
 var DMK_MAX_TEAM_HART = 20;  // darueber nimmt die Seite niemanden mehr an (Schutz vor Unfug)
 var DMK_PW_MIN = 4;
+var DMK_MAX_GERAETE = 5;     // so viele Geraete je Teilnehmer bleiben gleichzeitig angemeldet
 var DMK_MAX_LOGIN = 8;       // Anmeldeversuche je Name und Stunde
 var DMK_P_TOP = 10;          // Boulder geklettert (Zone inbegriffen)
 var DMK_P_ZONE = 5;          // nur Zone
@@ -5363,7 +5364,7 @@ function dmkUeberzahlMail(team, name, anzahl) {
 }
 
 // Wieder anmelden (anderes Geraet, Browserdaten geloescht): Mannschaft, Name, Passwort.
-// Gibt einen neuen Geraete-Schluessel aus; der alte gilt danach nicht mehr.
+// Gibt einen weiteren Schluessel aus; schon angemeldete Geraete bleiben angemeldet.
 function dmkEinloggen(d) {
   if (!dmkAktiv()) return { error: 'Der Wettkampf ist gerade nicht freigeschaltet.' };
   var team = DMK_TEAMS.indexOf(d && d.team) >= 0 ? d.team : '';
@@ -5381,7 +5382,11 @@ function dmkEinloggen(d) {
     var t = dmkZeilen().filter(function(x) { return x.team === team && x.name.toLowerCase() === name.toLowerCase(); })[0];
     if (!t || !t.passwort || !pwVerify(t.passwort, pw)) return { error: 'Mannschaft, Name oder Passwort stimmen nicht.' };
     var key = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
-    dmkTab().getRange(t.zeile, 11).setValue(mdHash(key));
+    // Kein Geraete-Schutz mehr (Detlef, 28.11.2026): das Passwort genuegt, andere Geraete bleiben angemeldet.
+    // Hoechstens die letzten DMK_MAX_GERAETE Schluessel bleiben gueltig.
+    var schluessel = t.schluessel.split(' ').filter(function(x) { return x; });
+    schluessel.push(mdHash(key));
+    dmkTab().getRange(t.zeile, 11).setValue(schluessel.slice(-DMK_MAX_GERAETE).join(' '));
     cache.put(ck, '0', 3600);
     return { ok: true, id: t.id, key: key, stand: dmkStand({ id: t.id, key: key }) };
   } finally { lock.releaseLock(); }
@@ -5392,7 +5397,8 @@ function dmkEigene(d) {
   var id = String((d && d.id) || ''), key = String((d && d.key) || '');
   if (!/^[0-9a-f]{10}$/.test(id) || !/^[0-9a-f]{64}$/.test(key)) return null;
   var hash = mdHash(key);
-  var treffer = dmkZeilen().filter(function(t) { return t.id === id && t.schluessel === hash; });
+  // In der Spalte stehen die Schluessel aller Geraete, auf denen sich der Teilnehmer angemeldet hat
+  var treffer = dmkZeilen().filter(function(t) { return t.id === id && t.schluessel.split(' ').indexOf(hash) >= 0; });
   return treffer.length ? treffer[0] : null;
 }
 

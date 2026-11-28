@@ -305,7 +305,7 @@ function zeigeTeams() {
   const box = $('teams'); box.textContent = '';
   if (!stand.ergebnis) {
     // Ergebnis noch nicht oeffentlich: nur zeigen, wie viele je Mannschaft dabei sind
-    box.append(el('p', 'geheim', 'Der Stand ist noch geheim – das Ergebnis wird später bekanntgegeben. Deine eigenen Punkte siehst Du unten.'));
+    box.append(el('p', 'geheim', 'Der Stand ist noch geheim – das Ergebnis wird später bekanntgegeben.' + (alsApp ? ' Deine eigenen Punkte siehst Du unten.' : '')));
     stand.teams.forEach(t => {
       const d = el('div', 'team');
       d.append(el('div', 'team-platz', '–'), el('div', 'team-name t-' + t.name, t.name), el('div', 'team-punkte', '?'),
@@ -363,6 +363,7 @@ function zeigeMein() {
   $('meinTeam').textContent = eintrag.team;
   $('meinTeam').className = 'klein t-' + eintrag.team;
   $('meinPunkte').textContent = punkte(mein);
+  $('meinPunkte').parentElement.hidden = !alsApp;       // eigene Punkte nur in der installierten App
   const zu = !stand.offen;
   document.querySelectorAll('#boulder button').forEach((b, i) => {
     const v = mein.boulder[i];

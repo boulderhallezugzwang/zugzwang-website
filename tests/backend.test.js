@@ -789,8 +789,11 @@ ok(/mindestens 4/.test(post(dc,{action:'dmkAnmelden',team:'Glashaus',name:'Kurz'
 ok(/^zz1\$/.test(ss['3mK'].rows[1][11])&&!JSON.stringify(ss['3mK'].rows).includes('kraut1')&&!JSON.stringify(post(dc,{action:'dmkStand'})).includes('zz1$'),'3mK: Passwort nur als Hash in der Tabelle, nie im Stand');
 ok(/stimmen nicht/.test(post(dc,{action:'dmkEinloggen',team:'Zugzwang',name:'Anna K.',passwort:'falsch'}).error)&&/stimmen nicht/.test(post(dc,{action:'dmkEinloggen',team:'Glashaus',name:'Niemand',passwort:'kraut1'}).error)&&/stimmen nicht/.test(post(dc,{action:'dmkEinloggen',team:'FightClub',name:'Anna K.',passwort:'kraut1'}).error),'3mK: Anmelden mit falschem Passwort, unbekanntem Namen oder falscher Mannschaft abgelehnt');
 const neuG=post(dc,{action:'dmkEinloggen',team:'Zugzwang',name:'anna k.',passwort:'kraut1'});
-ok(neuG.ok&&neuG.id===a.id&&neuG.key!==a.key&&post(dc,{action:'dmkSpeichern',id:a.id,key:neuG.key,boulder:'T'.repeat(30),bier:0,liege:0}).ok&&/nicht gefunden/.test(post(dc,{action:'dmkSpeichern',id:a.id,key:a.key,boulder:'T'.repeat(30),bier:0,liege:0}).error),'3mK: wieder anmelden gibt neuen Geraete-Schluessel, der alte gilt nicht mehr');
-a.key=neuG.key;
+ok(neuG.ok&&neuG.id===a.id&&neuG.key!==a.key&&post(dc,{action:'dmkSpeichern',id:a.id,key:neuG.key,boulder:'T'.repeat(30),bier:0,liege:0}).ok&&post(dc,{action:'dmkSpeichern',id:a.id,key:a.key,boulder:'T'.repeat(30),bier:0,liege:0}).ok,'3mK: zweites Geraet per Passwort angemeldet, das erste bleibt angemeldet');
+{ const keys=[]; for(let i=0;i<5;i++) keys.push(post(dc,{action:'dmkEinloggen',team:'Zugzwang',name:'Anna K.',passwort:'kraut1'}).key);
+  const z=ss['3mK'].rows.find(r=>r[0]===a.id);
+  ok(z[10].split(' ').length===5&&/nicht gefunden/.test(post(dc,{action:'dmkSpeichern',id:a.id,key:a.key,boulder:'T'.repeat(30),bier:0,liege:0}).error)&&post(dc,{action:'dmkSpeichern',id:a.id,key:keys[4],boulder:'T'.repeat(30),bier:0,liege:0}).ok&&!JSON.stringify(post(dc,{action:'dmkStand'})).includes(z[10].slice(0,20)),'3mK: hoechstens 5 Geraete gleichzeitig, das aelteste faellt heraus; Schluessel nie im Stand');
+  a.key=keys[4]; }
 for(let i=0;i<8;i++) post(dc,{action:'dmkEinloggen',team:'Glashaus',name:'Gina X',passwort:'x'+i});
 ok(/Zu viele Versuche/.test(post(dc,{action:'dmkEinloggen',team:'Glashaus',name:'Gina X',passwort:'kraut1'}).error),'3mK: nach 8 Fehlversuchen je Name eine Stunde Pause');
 // Vorstand korrigiert direkt in der Tabelle: Punkte-Spalte ist egal, gerechnet wird aus den Angaben
