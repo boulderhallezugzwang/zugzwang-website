@@ -821,6 +821,22 @@ ok(sg.ok&&sg.punkte===20&&sg.stand.ich.punkte===20&&sg.stand.teilnehmer.length==
 setze('dreimk_ergebnis','ja');
 d=post(dc,{action:'dmkStand',id:g.id,key:g.key});
 ok(d.ergebnis===true&&d.teilnehmer.some(t=>t.id===g.id&&t.punkte===20)&&d.ich.punkte===20&&d.teams[2].punkte>=20,'3mK: Ergebnis oeffentlich geschaltet -> alles sichtbar, sofort');
+// Ergebnis senden: letzter Stand wird gespeichert und eingefroren
+d=post(dc,{action:'dmkStand',id:g.id,key:g.key});
+ok(d.ich.abgegeben===false&&d.teams[2].abgegeben===0,'3mK: vor dem Senden nichts abgegeben');
+const ab=post(dc,{action:'dmkAbgeben',id:g.id,key:g.key,boulder:b30('TTT'),bier:2,liege:5});
+ok(ab.ok&&ab.punkte===37&&ab.stand.ich.abgegeben===true&&ab.stand.ich.punkte===37&&ab.stand.teams[2].abgegeben===1&&ab.stand.teilnehmer.find(t=>t.id===g.id).abgegeben===true,'3mK: Ergebnis senden speichert den letzten Stand (30+2+5=37) und markiert ihn als abgegeben');
+const zg=ss['3mK'].rows.find(r=>r[0]===g.id);
+ok(ss['3mK'].rows[0][12]==='Abgegeben'&&Object.prototype.toString.call(zg[12])==='[object Date]'&&zg[3]===b30('TTT'),'3mK: Zeitpunkt steht in der Spalte „Abgegeben“');
+const nach=post(dc,{action:'dmkSpeichern',id:g.id,key:g.key,boulder:'T'.repeat(30),bier:0,liege:0});
+ok(/schon gesendet/.test(nach.error)&&nach.abgegeben===true&&nach.stand.ich.punkte===37&&zg[3]===b30('TTT')&&/schon gesendet/.test(post(dc,{action:'dmkAbgeben',id:g.id,key:g.key,boulder:'T'.repeat(30),bier:0,liege:0}).error)&&/schon gesendet/.test(post(dc,{action:'dmkAustragen',id:g.id,key:g.key}).error)&&ss['3mK'].rows.includes(zg),'3mK: nach dem Senden kein Aendern, kein erneutes Senden, kein Austragen');
+ok(/nicht gefunden/.test(post(dc,{action:'dmkAbgeben',id:g.id,key:'0'.repeat(64),boulder:b30(''),bier:0,liege:0}).error)&&/Bier/.test(post(dc,{action:'dmkAbgeben',id:a.id,key:a.key,boulder:b30(''),bier:99,liege:0}).error),'3mK: Senden nur mit eigenem Schluessel und gueltigen Zahlen');
+setze('dreimk_ergebnis','nein');
+d=post(dc,{action:'dmkStand',id:g.id,key:g.key});
+ok(d.ich.abgegeben===true&&d.teams[2].abgegeben===1&&d.teams[2].punkte===undefined,'3mK geheim: Anzahl der Abgaben sichtbar, Punkte nicht');
+setze('dreimk_ergebnis','ja');
+zg[12]='';
+ok(post(dc,{action:'dmkSpeichern',id:g.id,key:g.key,boulder:b30('T'),bier:0,liege:0}).ok,'3mK: Vorstand leert „Abgegeben“ -> Eintrag ist wieder offen');
 setze('dreimk_aktiv','nein');
 ok(post(dc,{action:'dmkStand'}).aktiv===false,'3mK: wieder ausgeschaltet -> nichts sichtbar');
 }

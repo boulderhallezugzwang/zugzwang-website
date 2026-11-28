@@ -153,6 +153,12 @@
   .zaehler .knoepfe { display: flex; gap: 6px; align-items: center; }
   .zaehler button { min-width: 46px; padding: 6px 6px; }
   .zaehler input { width: 64px; text-align: center; padding: 8px 4px; font-weight: 700; }
+  .senden { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--dark-border); }
+  .senden .haupt { margin-top: 0; }
+  .senden .msg { margin: 12px 0 0; }
+  .buttons2 { display: flex; gap: 8px; flex-wrap: wrap; }
+  .buttons2 button { flex: 1 1 140px; font-size: 17px; }
+  #sendenJa { background: var(--yellow); border-color: var(--yellow); color: #141414; }
   .unten { display: flex; justify-content: space-between; gap: 12px; margin-top: 14px; }
 
   footer { text-align: center; padding: 20px; font-size: 12px; color: var(--text-dim); border-top: 1px solid var(--dark-border); }
@@ -229,10 +235,24 @@
           <button type="button" data-z="liege" data-d="10" aria-label="Zehn Liegestütze mehr">+10</button>
         </div>
       </div>
-      <div class="unten">
+      <div class="unten" id="untenZeile">
         <span class="hinweis">Wird automatisch gespeichert.</span>
         <button type="button" class="link" id="austragen">Mich austragen</button>
       </div>
+
+      <!-- Ergebnis senden: friert den eigenen Stand ein, mit Rueckfrage -->
+      <div class="senden" id="sendenBox">
+        <button type="button" class="haupt" id="sendenKnopf">Ergebnis senden</button>
+        <div class="msg err" id="sendenFrage" hidden>
+          <strong id="sendenText"></strong>
+          <span class="klein" style="color:var(--cream);margin:4px 0 10px;">Danach ist Dein Stand eingefroren – Du kannst nichts mehr ändern und Dich nicht mehr austragen.</span>
+          <div class="buttons2">
+            <button type="button" id="sendenJa">Ja, endgültig senden</button>
+            <button type="button" id="sendenNein">Abbrechen</button>
+          </div>
+        </div>
+      </div>
+      <div class="msg ok" id="gesendet" hidden style="margin:16px 0 0;"></div>
     </div>
 
     <h2 id="rangTitel">Einzelwertung</h2>
@@ -291,7 +311,7 @@ function zeigeTeams() {
     stand.teams.forEach(t => {
       const d = el('div', 'team');
       d.append(el('div', 'team-platz', '–'), el('div', 'team-name t-' + t.name, t.name), el('div', 'team-punkte', '?'),
-        el('div', 'team-detail', t.teilnehmer + ' eingetragen'));
+        el('div', 'team-detail', t.teilnehmer + ' eingetragen · ' + (t.abgegeben || 0) + ' gesendet'));
       box.append(d);
     });
     return;
@@ -304,7 +324,7 @@ function zeigeTeams() {
     d.append(el('div', 'team-platz', platz), el('div', 'team-name t-' + t.name, t.name), el('div', 'team-punkte', String(t.punkte)));
     const balken = el('div', 'balken'); const b = el('span', 'b-' + t.name); b.style.width = Math.round(t.punkte / max * 100) + '%'; balken.append(b);
     d.append(balken, el('div', 'team-detail',
-      t.teilnehmer + ' eingetragen · ' + t.tops + (t.tops === 1 ? ' Top · ' : ' Tops · ') + t.zonen + (t.zonen === 1 ? ' Zone · ' : ' Zonen · ') + t.bier + ' Bier · ' + t.liege + ' Liegestütze'));
+      t.teilnehmer + ' eingetragen · ' + (t.abgegeben || 0) + ' gesendet · ' + t.tops + (t.tops === 1 ? ' Top · ' : ' Tops · ') + t.zonen + (t.zonen === 1 ? ' Zone · ' : ' Zonen · ') + t.bier + ' Bier · ' + t.liege + ' Liegestütze'));
     box.append(d);
   });
 }
@@ -325,7 +345,7 @@ function zeigeRang() {
   liste.forEach((t, i) => {
     if (i === 0 || liste[i - 1].punkte !== t.punkte) platz = i + 1;
     const tr = el('tr', ich && t.id === ich.id ? 'ich' : '');
-    const name = el('td', 'name'); const p = el('span', 'punkt b-' + t.team); name.append(p, document.createTextNode(t.name), el('span', 'klein', t.team));
+    const name = el('td', 'name'); const p = el('span', 'punkt b-' + t.team); name.append(p, document.createTextNode(t.name + (t.abgegeben ? ' ✓' : '')), el('span', 'klein', t.team + (t.abgegeben ? ' · gesendet' : '')));
     tr.append(el('td', 'platz', platz + '.'), name, el('td', 'z', String(t.tops)), el('td', 'z', String(t.zonen)),
       el('td', 'z', String(t.bier)), el('td', 'z', String(t.liege)), el('td', 'z pkt', String(t.punkte)));
     tb.append(tr);
@@ -345,7 +365,8 @@ function zeigeMein() {
   $('meinTeam').textContent = eintrag.team;
   $('meinTeam').className = 'klein t-' + eintrag.team;
   $('meinPunkte').textContent = punkte(mein);
-  const zu = !stand.offen;
+  const fest = !!eintrag.abgegeben;                     // Ergebnis gesendet: eingefroren
+  const zu = !stand.offen || fest;
   document.querySelectorAll('#boulder button').forEach((b, i) => {
     const v = mein.boulder[i];
     b.className = v === 'T' ? 'top' : v === 'Z' ? 'zone' : '';
@@ -357,6 +378,11 @@ function zeigeMein() {
   if (document.activeElement !== $('liege')) $('liege').value = mein.liege;
   document.querySelectorAll('.zaehler button, .zaehler input').forEach(x => { x.disabled = zu; });
   $('austragen').hidden = zu;
+  $('untenZeile').hidden = zu;
+  $('sendenBox').hidden = zu;
+  if (zu) $('sendenFrage').hidden = true;
+  $('gesendet').hidden = !fest;
+  if (fest) $('gesendet').textContent = 'Ergebnis gesendet ✓ – ' + punkte(mein) + ' Punkte. Dein Stand ist eingefroren.';
 }
 
 function zeigeAlles() {
@@ -372,7 +398,8 @@ function uebernimm(neu, eigeneVomServer) {
   stand = neu;
   const eintrag = ich ? stand.ich : null;
   if (ich && !eintrag) { merkeIch(null); mein = null; }          // vom Vorstand geloescht
-  if (eintrag && (!mein || (eigeneVomServer && !offenSpeichern))) {
+  if (eintrag && eintrag.abgegeben) { offenSpeichern = false; clearTimeout(timer); }   // eingefroren: es gilt, was der Server hat
+  if (eintrag && (!mein || eintrag.abgegeben || (eigeneVomServer && !offenSpeichern))) {
     mein = { boulder: eintrag.boulder.split(''), bier: eintrag.bier, liege: eintrag.liege };
   }
   zeigeAlles();
@@ -433,6 +460,7 @@ async function speichern() {
   try {
     const r = await post({ action: 'dmkSpeichern', id: ich.id, key: ich.key, boulder: gesendet.boulder, bier: gesendet.bier, liege: gesendet.liege });
     if (!r || !r.ok) {
+      if (r && r.abgegeben && r.stand) { uebernimm(r.stand, true); setzeStatus(''); return; }
       if (r && r.weg) { merkeIch(null); mein = null; }
       throw new Error((r && r.error) || 'Speichern hat nicht geklappt.');
     }
@@ -480,6 +508,35 @@ $('anmeldenKnopf').addEventListener('click', async () => {
     $('meinTitel').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) { fehler(netzText(e)); $('fehler').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   finally { $('anmeldenKnopf').disabled = false; }
+});
+
+// ---------- Ergebnis senden (mit Rueckfrage) ----------
+$('sendenKnopf').addEventListener('click', () => {
+  if (!ich || !mein) return;
+  $('sendenText').textContent = 'Ergebnis mit ' + punkte(mein) + ' Punkten endgültig senden?';
+  $('sendenFrage').hidden = false;
+  $('sendenFrage').scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+$('sendenNein').addEventListener('click', () => { $('sendenFrage').hidden = true; });
+$('sendenJa').addEventListener('click', async () => {
+  if (!ich || !mein) return;
+  clearTimeout(timer);
+  $('sendenJa').disabled = $('sendenNein').disabled = true;
+  fehler('');
+  try {
+    while (speichertGerade) await new Promise(r => setTimeout(r, 150));   // laufendes Speichern abwarten
+    speichertGerade = true;
+    const r = await post({ action: 'dmkAbgeben', id: ich.id, key: ich.key, boulder: mein.boulder.join(''), bier: mein.bier, liege: mein.liege });
+    if (!r || (!r.ok && !r.abgegeben)) throw new Error((r && r.error) || 'Das Senden hat nicht geklappt.');
+    offenSpeichern = false;
+    if (r.stand && r.stand.aktiv) uebernimm(r.stand, true);
+    setzeStatus('');
+  } catch (e) {
+    setzeStatus(netzText(e), true);
+  } finally {
+    speichertGerade = false;
+    $('sendenJa').disabled = $('sendenNein').disabled = false;
+  }
 });
 
 $('austragen').addEventListener('click', async () => {

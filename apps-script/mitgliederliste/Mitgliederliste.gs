@@ -237,6 +237,7 @@ function doPost(e) {
     if (action === 'dmkAnmelden') return jsonResponse(dmkAnmelden(body));
     if (action === 'dmkEinloggen') return jsonResponse(dmkEinloggen(body));
     if (action === 'dmkSpeichern') return jsonResponse(dmkSpeichern(body));
+    if (action === 'dmkAbgeben') return jsonResponse(dmkSpeichern(body, true));
     if (action === 'dmkAustragen') return jsonResponse(dmkAustragen(body));
 
     // iPad in der Halle: Dienste von heute ansehen und mit Unterschrift abhaken
@@ -5212,7 +5213,7 @@ function sbAlle() { sbErzeuge(false); }
 // meldet er sich mit Mannschaft, Name und Passwort an – das Passwort ist der Schutz.
 // In der Tabelle „3mK“ kann der Vorstand jederzeit Zeilen korrigieren oder loeschen.
 var DMK_TAB = '3mK';
-var DMK_KOPF = ['ID', 'Mannschaft', 'Name', 'Boulder', 'Bier', 'Liegestütze', 'Punkte', 'Tops', 'Zonen', 'Geändert', 'Schlüssel', 'Passwort'];
+var DMK_KOPF = ['ID', 'Mannschaft', 'Name', 'Boulder', 'Bier', 'Liegestütze', 'Punkte', 'Tops', 'Zonen', 'Geändert', 'Schlüssel', 'Passwort', 'Abgegeben'];
 var DMK_TEAMS = ['Zugzwang', 'FightClub', 'Glashaus'];
 var DMK_BOULDER = 30;        // geschraubte Boulder
 var DMK_MAX_TEAM = 10;       // Finalisten je Mannschaft – wer darueber liegt, wird trotzdem eingetragen, der Vorstand bekommt eine Mail
@@ -5258,7 +5259,7 @@ function dmkZeilen() {
     var b = String(r[3] || '');
     if (!new RegExp('^[.ZT]{' + DMK_BOULDER + '}$').test(b)) b = (b.replace(/[^.ZT]/g, '.') + dmkLeer()).slice(0, DMK_BOULDER);
     return { zeile: n + 2, id: String(r[0] || ''), team: String(r[1] || ''), name: String(r[2] || ''), boulder: b,
-             bier: dmkZahl(r[4], 100000) || 0, liege: dmkZahl(r[5], 100000) || 0, schluessel: String(r[10] || ''), passwort: String(r[11] || '') };
+             bier: dmkZahl(r[4], 100000) || 0, liege: dmkZahl(r[5], 100000) || 0, schluessel: String(r[10] || ''), passwort: String(r[11] || ''), abgegeben: !!String(r[12] || '').trim() };
   }).filter(function(t) { return t.id && DMK_TEAMS.indexOf(t.team) >= 0; });
 }
 
@@ -5270,12 +5271,12 @@ function dmkStandVoll() {
   var fertig = cache.get('dmk_stand');
   if (fertig) { try { return JSON.parse(fertig); } catch (e) {} }
   var teams = {};
-  DMK_TEAMS.forEach(function(t) { teams[t] = { name: t, punkte: 0, teilnehmer: 0, tops: 0, zonen: 0, bier: 0, liege: 0 }; });
+  DMK_TEAMS.forEach(function(t) { teams[t] = { name: t, punkte: 0, teilnehmer: 0, abgegeben: 0, tops: 0, zonen: 0, bier: 0, liege: 0 }; });
   // Punkte werden immer aus Boulder, Bier und Liegestuetzen gerechnet – nicht aus der Spalte „Punkte“
   var teilnehmer = dmkZeilen().map(function(t) {
     var w = dmkWertung(t.boulder, t.bier, t.liege), m = teams[t.team];
-    m.punkte += w.punkte; m.teilnehmer++; m.tops += w.tops; m.zonen += w.zonen; m.bier += t.bier; m.liege += t.liege;
-    return { id: t.id, team: t.team, name: t.name, boulder: t.boulder, bier: t.bier, liege: t.liege, tops: w.tops, zonen: w.zonen, punkte: w.punkte };
+    m.punkte += w.punkte; m.teilnehmer++; if (t.abgegeben) m.abgegeben++; m.tops += w.tops; m.zonen += w.zonen; m.bier += t.bier; m.liege += t.liege;
+    return { id: t.id, team: t.team, name: t.name, boulder: t.boulder, bier: t.bier, liege: t.liege, tops: w.tops, zonen: w.zonen, punkte: w.punkte, abgegeben: t.abgegeben };
   });
   teilnehmer.sort(function(a, b) { return b.punkte - a.punkte || (a.name < b.name ? -1 : 1); });
   var out = { teams: DMK_TEAMS.map(function(t) { return teams[t]; }), teilnehmer: teilnehmer };
@@ -5292,12 +5293,12 @@ function dmkStand(wer) {
   var oeffentlich = getConfigValue('dreimk_ergebnis') === 'ja';
   var out = { ok: true, aktiv: true, offen: getConfigValue('dreimk_eintragen') !== 'nein', ergebnis: oeffentlich,
     regeln: { boulder: DMK_BOULDER, top: DMK_P_TOP, zone: DMK_P_ZONE, maxTeam: DMK_MAX_TEAM, maxBier: DMK_MAX_BIER, maxLiege: DMK_MAX_LIEGE },
-    teams: oeffentlich ? voll.teams : voll.teams.map(function(t) { return { name: t.name, teilnehmer: t.teilnehmer }; }),
+    teams: oeffentlich ? voll.teams : voll.teams.map(function(t) { return { name: t.name, teilnehmer: t.teilnehmer, abgegeben: t.abgegeben }; }),
     teilnehmer: oeffentlich ? voll.teilnehmer : [], ich: null };
   var eigener = wer && wer.id ? dmkEigene(wer) : null;
   if (eigener) {
     var w = dmkWertung(eigener.boulder, eigener.bier, eigener.liege);
-    out.ich = { id: eigener.id, team: eigener.team, name: eigener.name, boulder: eigener.boulder, bier: eigener.bier, liege: eigener.liege, tops: w.tops, zonen: w.zonen, punkte: w.punkte };
+    out.ich = { id: eigener.id, team: eigener.team, name: eigener.name, boulder: eigener.boulder, bier: eigener.bier, liege: eigener.liege, tops: w.tops, zonen: w.zonen, punkte: w.punkte, abgegeben: eigener.abgegeben };
   }
   return out;
 }
@@ -5402,7 +5403,9 @@ function dmkEigene(d) {
   return treffer.length ? treffer[0] : null;
 }
 
-function dmkSpeichern(d) {
+// abgeben = true („Ergebnis senden“): speichert ein letztes Mal und friert den Eintrag ein.
+// Danach geht weder Aendern noch Austragen; der Vorstand kann die Zelle „Abgegeben“ leeren, um wieder freizugeben.
+function dmkSpeichern(d, abgeben) {
   var zu = dmkOffenFehler();
   if (zu) return { error: zu };
   var boulder = String((d && d.boulder) || '');
@@ -5415,8 +5418,11 @@ function dmkSpeichern(d) {
   try {
     var t = dmkEigene(d);
     if (!t) return { error: 'Dein Eintrag wurde nicht gefunden. Bitte trage Dich neu ein.', weg: true };
+    if (t.abgegeben) return { error: 'Du hast Dein Ergebnis schon gesendet – es lässt sich nicht mehr ändern.', abgegeben: true, stand: dmkStand(d) };
     var w = dmkWertung(boulder, bier, liege);
-    dmkTab().getRange(t.zeile, 4, 1, 7).setValues([[boulder, bier, liege, w.punkte, w.tops, w.zonen, new Date()]]);
+    var jetzt = new Date();
+    dmkTab().getRange(t.zeile, 4, 1, 7).setValues([[boulder, bier, liege, w.punkte, w.tops, w.zonen, jetzt]]);
+    if (abgeben) dmkTab().getRange(t.zeile, 13).setValue(jetzt);
     dmkCacheLeeren();
     return { ok: true, punkte: w.punkte, stand: dmkStand(d) };
   } finally { lock.releaseLock(); }
@@ -5430,6 +5436,7 @@ function dmkAustragen(d) {
   try {
     var t = dmkEigene(d);
     if (!t) return { error: 'Dein Eintrag wurde nicht gefunden.', weg: true };
+    if (t.abgegeben) return { error: 'Du hast Dein Ergebnis schon gesendet – Austragen geht nicht mehr.', abgegeben: true };
     dmkTab().deleteRow(t.zeile);
     dmkCacheLeeren();
     return { ok: true, stand: dmkStand() };
