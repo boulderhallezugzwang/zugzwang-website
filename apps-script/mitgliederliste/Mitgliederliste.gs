@@ -5249,7 +5249,10 @@ function dmkLeer() { return new Array(DMK_BOULDER + 1).join('.'); }
 
 // Tabellenblatt; ergaenzt fehlende Kopfspalten (Blatt aus einer aelteren Fassung)
 function dmkTab() {
+  var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  var neuAngelegt = !ss.getSheetByName(DMK_TAB);
   var sheet = mdTab(DMK_TAB, DMK_KOPF);
+  if (neuAngelegt) dmkTabNachRechts(sheet);
   var breite = Math.max(sheet.getLastColumn(), DMK_KOPF.length);
   var kopf = sheet.getRange(1, 1, 1, breite).getValues()[0].map(function(x) { return String(x || '').trim(); });
   if (kopf.slice(0, DMK_KOPF.length).join('|') === DMK_KOPF.join('|')) return sheet;
@@ -5260,7 +5263,20 @@ function dmkTab() {
   var daten = letzte >= 2 ? sheet.getRange(2, 1, letzte - 1, breite).getValues() : [];
   var neu = [DMK_KOPF.slice()].concat(daten.map(function(z) { return von.map(function(i) { return i >= 0 ? z[i] : ''; }); }));
   sheet.getRange(1, 1, neu.length, DMK_KOPF.length).setValues(neu);
+  dmkTabNachRechts(sheet);
   return sheet;
+}
+
+// Schiebt das Tabellenblatt „3mK“ einmalig ganz nach rechts (beim Anlegen und beim Umstellen eines alten Blatts).
+// Danach bleibt es, wo der Vorstand es hinlegt. Scheitert das, ist es egal.
+function dmkTabNachRechts(sheet) {
+  try {
+    var ss = sheet.getParent();
+    ss.setActiveSheet(sheet);
+    ss.moveActiveSheet(ss.getNumSheets());
+  } catch (e) {
+    console.error('3mK: Blatt nach rechts schieben fehlgeschlagen: ' + e);
+  }
 }
 
 function dmkZeilen() {
