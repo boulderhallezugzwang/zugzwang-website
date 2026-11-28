@@ -57,7 +57,7 @@
   .app-box strong { color: var(--cream); display: block; }
   .app-box > div { flex: 1; min-width: 0; }
   .app-box button { margin-top: 6px; min-height: 44px; font-size: 17px; background: var(--yellow); border-color: var(--yellow); color: #141414; }
-  .app-schritte { margin: 10px 0 0 18px; }
+  .app-schritte { margin: 6px 0 0 18px; }
   .app-schritte li { margin-bottom: 4px; }
   .geheim { color: var(--cream-dim); margin-bottom: 12px; }
   .nav-logo {
@@ -176,13 +176,13 @@
   <h1>3 mit Kraut – Finale</h1>
   <p class="regeln" id="regeln" hidden></p>
 
-  <!-- Installieren; verschwindet, wenn die Seite schon als App laeuft -->
+  <!-- Hinweis, wie man 3mK als App-Symbol aufs Handy bekommt; verschwindet, wenn die Seite schon als App laeuft -->
   <div class="card app-box" id="appBox" hidden>
     <img src="img/3mk/icon-192.png" alt="">
     <div>
-      <strong>3mK als App aufs Handy</strong>
-      <button type="button" id="appKnopf">App installieren</button>
+      <strong>3mK als App-Symbol aufs Handy</strong>
       <ol class="hinweis app-schritte" id="appText"></ol>
+      <button type="button" id="appKnopf" hidden>Jetzt installieren</button>
     </div>
   </div>
 
@@ -536,46 +536,39 @@ async function laden() {
   }
 }
 
-// ---------- Als App installieren ----------
-// 3mK gibt es nur als App: Im Browser zeigt die Seite nur den Installieren-Kasten.
+// ---------- Als App-Symbol aufs Handy ----------
+// Die Seite laeuft auch im Browser; der Kasten oben erklaert, wie man sie auf den Home-Bildschirm legt.
+// Auf dem iPhone geht das nur von Hand ueber das Teilen-Menue (Apple laesst Webseiten nicht selbst installieren).
 const alsApp = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const nurInstall = () => !alsApp;
 (function() {
   if (alsApp) return;
   const ua = navigator.userAgent;
   const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  // Apps wie WhatsApp oder Instagram oeffnen Links in einem eigenen Fenster – dort geht Installieren nicht
+  // Apps wie WhatsApp oder Instagram oeffnen Links in einem eigenen Fenster – dort geht es nicht
   const fremd = /FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)/.test(ua) || (ios && !/Safari/.test(ua));
   const schritte = fremd
-    ? ['Tippe oben oder unten auf das Menü (⋯ oder ⋮).', 'Wähle „Im Browser öffnen“ bzw. „In Safari öffnen“.', 'Dort noch einmal auf „App installieren“ tippen.']
+    ? ['Tippe auf das Menü (⋯ oder ⋮) und wähle „Im Browser öffnen“ bzw. „In Safari öffnen“.', 'Dort stehen hier die Schritte für Dein Handy.']
     : ios
       ? ['Tippe unten in Safari auf „Teilen“ (Quadrat mit Pfeil nach oben).', 'Wähle „Zum Home-Bildschirm“.', 'Tippe oben rechts auf „Hinzufügen“.']
       : ['Tippe oben rechts auf das Browser-Menü (⋮).', 'Wähle „App installieren“ oder „Zum Startbildschirm hinzufügen“.', 'Bestätige mit „Installieren“.'];
   schritte.forEach(t => $('appText').append(el('li', '', t)));
   $('appBox').hidden = false;
-  // Android/Chrome: der Browser bietet das Installieren direkt an; iPhone erlaubt das Webseiten nicht
+  // Nur wenn der Browser es selbst anbietet (Android/Chrome), gibt es zusaetzlich einen Knopf
   let angebot = null;
-  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); angebot = e; });
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); angebot = e; $('appKnopf').hidden = false; });
   $('appKnopf').addEventListener('click', async () => {
-    if (angebot) {
-      const a = angebot; angebot = null;
-      a.prompt();
-      try { await a.userChoice; } catch (e) {}
-      return;
-    }
-    $('appText').scrollIntoView({ behavior: 'smooth', block: 'center' });   // kein direktes Angebot (iPhone): Schritte stehen darunter
+    if (!angebot) return;
+    const a = angebot; angebot = null; $('appKnopf').hidden = true;
+    a.prompt();
+    try { await a.userChoice; } catch (e) {}
   });
   window.addEventListener('appinstalled', () => { $('appBox').hidden = true; });
 })();
 
 ich = ladeIch();
-if (nurInstall()) {
-  $('laden').hidden = true;
-} else {
-  laden();
-}
-setInterval(() => { if (!nurInstall() && !document.hidden && !speichertGerade) laden(); }, NEU_LADEN_MS);
-document.addEventListener('visibilitychange', () => { if (!nurInstall() && !document.hidden) laden(); });
+laden();
+setInterval(() => { if (!document.hidden && !speichertGerade) laden(); }, NEU_LADEN_MS);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) laden(); });
 // Offene Eingaben beim Verlassen der Seite noch abschicken
 window.addEventListener('pagehide', () => {
   if (ich && mein && offenSpeichern && navigator.sendBeacon) {
