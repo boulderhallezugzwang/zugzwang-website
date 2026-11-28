@@ -3341,7 +3341,7 @@ function cfgRender() {
   html += '<div style="font-weight:600;margin-bottom:8px;">Wettkampf „3 mit Kraut“ – Finale</div>';
   html += '<label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;cursor:pointer;">';
   html += '<input type="checkbox" id="cfg_dreimk_aktiv" ' + (cfgGetVal('dreimk_aktiv') === 'ja' ? 'checked' : '') + ' style="width:18px;height:18px;">';
-  html += '3mK-App freischalten (zugzwang-auerbach.de/3mk.html)';
+  html += '3mK freischalten (zugzwang-auerbach.de/3mk.html)';
   html += '</label>';
   html += '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;">';
   html += '<input type="checkbox" id="cfg_dreimk_eintragen" ' + (cfgGetVal('dreimk_eintragen') === 'nein' ? '' : 'checked') + ' style="width:18px;height:18px;">';
@@ -3349,9 +3349,9 @@ function cfgRender() {
   html += '</label>';
   html += '<label style="display:flex;align-items:center;gap:8px;margin-top:8px;cursor:pointer;">';
   html += '<input type="checkbox" id="cfg_dreimk_ergebnis" ' + (cfgGetVal('dreimk_ergebnis') === 'ja' ? 'checked' : '') + ' style="width:18px;height:18px;">';
-  html += 'Ergebnis öffentlich machen (Haken weg = jeder sieht nur seine eigenen Punkte)';
+  html += 'Ergebnis öffentlich machen: Wertung für alle sichtbar, dazu ein Bereich „3 mit Kraut“ auf der Startseite (Haken weg = jeder sieht nur seine eigenen Punkte)';
   html += '</label>';
-  html += '<p style="color:var(--text-dim);font-size:13px;margin-top:8px;">Auf der Webseite erscheint dazu nichts – die Teilnehmer bekommen die Adresse und legen sie als App auf den Home-Bildschirm. Die Einträge stehen in der Mitgliederliste im Tabellenblatt „3mK“. Dort lassen sich Zeilen korrigieren oder löschen; für einen neuen Wettkampf alle Zeilen unter der Kopfzeile löschen.</p>';
+  html += '<p style="color:var(--text-dim);font-size:13px;margin-top:8px;">Die Teilnehmer bekommen die Adresse zugzwang-auerbach.de/3mk.html; auf der Startseite erscheint 3mK erst mit dem veröffentlichten Ergebnis. Die Einträge stehen in der Mitgliederliste im Tabellenblatt „3mK“. Dort lassen sich Zeilen korrigieren oder löschen; für einen neuen Wettkampf alle Zeilen unter der Kopfzeile löschen.</p>';
   html += '</div>';
 
   // Regeln fuer Hallen-/Helferdienste (leer = Standardwert)
