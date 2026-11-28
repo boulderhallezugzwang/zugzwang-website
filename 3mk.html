@@ -105,6 +105,9 @@
   td { padding: 7px 4px; border-top: 1px solid var(--dark-border); vertical-align: middle; }
   td.z, th.z { text-align: right; font-variant-numeric: tabular-nums; }
   td.pkt { font-weight: 700; color: var(--cream); }
+  td.best { font-weight: 700; color: var(--yellow-light); }
+  tr.summe td { border-top: 2px solid var(--dark-border); color: var(--cream); font-weight: 600; }
+  #stat td.z { font-size: 16px; }
   td.platz { color: var(--text-dim); width: 26px; }
   .punkt { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
   tr.ich td { background: rgba(212,160,32,0.10); }
@@ -181,6 +184,16 @@
   <div id="inhalt" hidden>
     <h2>Mannschaften</h2>
     <div class="card" id="teams"></div>
+
+    <!-- Statistik je Mannschaft; nur wenn das Ergebnis oeffentlich ist -->
+    <h2 id="statTitel" hidden>Statistik</h2>
+    <div class="card" id="statCard" hidden>
+      <table>
+        <thead><tr><th>Mannschaft</th><th class="z">Boulder</th><th class="z">Zonen</th><th class="z">Liegest.</th><th class="z">Bier</th></tr></thead>
+        <tbody id="stat"></tbody>
+      </table>
+      <p class="hinweis" style="margin-top:8px;">Boulder = geklettert, Zonen = nur Zone erreicht. Der beste Wert je Spalte ist hervorgehoben.</p>
+    </div>
 
     <h2 id="meinTitel">Mitmachen</h2>
 
@@ -324,9 +337,29 @@ function zeigeTeams() {
     d.append(el('div', 'team-platz', platz), el('div', 'team-name t-' + t.name, t.name), el('div', 'team-punkte', String(t.punkte)));
     const balken = el('div', 'balken'); const b = el('span', 'b-' + t.name); b.style.width = Math.round(t.punkte / max * 100) + '%'; balken.append(b);
     d.append(balken, el('div', 'team-detail',
-      t.teilnehmer + ' eingetragen · ' + (t.abgegeben || 0) + ' gesendet · ' + t.tops + (t.tops === 1 ? ' Top · ' : ' Tops · ') + t.zonen + (t.zonen === 1 ? ' Zone · ' : ' Zonen · ') + t.bier + ' Bier · ' + t.liege + ' Liegestütze'));
+      t.teilnehmer + ' eingetragen · ' + (t.abgegeben || 0) + ' gesendet'));
     box.append(d);
   });
+}
+
+// Statistik je Mannschaft: wie viele Boulder, Zonen, Liegestuetze und Bier
+function zeigeStatistik() {
+  $('statTitel').hidden = $('statCard').hidden = !stand.ergebnis;
+  const tb = $('stat'); tb.textContent = '';
+  if (!stand.ergebnis) return;
+  const spalten = ['tops', 'zonen', 'liege', 'bier'];
+  const max = {}, summe = {};
+  spalten.forEach(k => { max[k] = Math.max(...stand.teams.map(t => t[k] || 0)); summe[k] = stand.teams.reduce((a, t) => a + (t[k] || 0), 0); });
+  stand.teams.slice().sort((a, b) => b.punkte - a.punkte).forEach(t => {
+    const tr = el('tr');
+    const name = el('td', 'name'); name.append(el('span', 'punkt b-' + t.name), document.createTextNode(t.name));
+    tr.append(name);
+    spalten.forEach(k => tr.append(el('td', 'z' + (max[k] > 0 && t[k] === max[k] ? ' best' : ''), String(t[k] || 0))));
+    tb.append(tr);
+  });
+  const tr = el('tr', 'summe'); tr.append(el('td', '', 'Gesamt'));
+  spalten.forEach(k => tr.append(el('td', 'z', String(summe[k]))));
+  tb.append(tr);
 }
 
 function zeigeRang() {
@@ -389,7 +422,7 @@ function zeigeAlles() {
   const r = stand.regeln;
   $('regeln').textContent = r.boulder + ' Boulder · geklettert ' + r.top + ' Punkte · nur Zone ' + r.zone + ' Punkte · jedes Bier 1 Punkt · jede Liegestütze 1 Punkt';
   $('regeln').hidden = false;
-  zeigeTeams(); zeigeMein(); zeigeRang();
+  zeigeTeams(); zeigeStatistik(); zeigeMein(); zeigeRang();
   $('aktual').textContent = (stand.ergebnis ? 'Stand von ' : 'Abgerufen um ') + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr – aktualisiert sich von selbst.';
 }
 
