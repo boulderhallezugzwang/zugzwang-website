@@ -199,15 +199,6 @@
     letter-spacing: 0.5px; margin-bottom: 32px;
   }
   .section-divider { border-top: 1px solid var(--dark-border); }
-  #dreimk[hidden] { display: none; }
-  #dreimk { padding-bottom: 24px; }
-  .dmk-teams { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
-  .dmk-team { background: var(--dark-card); border: 1px solid var(--dark-border); border-radius: 8px; padding: 14px 8px; text-align: center; }
-  .dmk-team-name { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 20px; text-transform: uppercase; letter-spacing: 0.5px; overflow-wrap: anywhere; line-height: 1.1; }
-  .dmk-team-punkte { font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: 40px; color: var(--cream); line-height: 1.1; }
-  .dmk-team-sub { font-size: 12px; color: var(--text-dim); }
-  .dmk-knopf { display: inline-block; padding: 12px 22px; border-radius: 8px; background: var(--yellow); color: #141414; text-decoration: none; font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 19px; text-transform: uppercase; letter-spacing: 0.5px; }
-  .dmk-knopf:focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
 
   /* ===== IMAGE STRIP ===== */
   .strip-wrapper {
@@ -705,14 +696,6 @@
 </section>
 
 
-<!-- 3 MIT KRAUT – nur sichtbar, wenn im Intern-Bereich zugeschaltet -->
-<section id="dreimk" hidden>
-  <span class="section-label">Wettkampf</span>
-  <h2 class="section-title">3 mit Kraut – Finale</h2>
-  <div id="dreimkTeams" class="dmk-teams"></div>
-  <a href="3mk.html" class="dmk-knopf">Live-Stand &amp; Ergebnisse eintragen</a>
-</section>
-
 <!-- TERMINE -->
 <section id="termine">
   <span class="section-label">Zeiten & Termine</span>
@@ -965,30 +948,6 @@ document.addEventListener('DOMContentLoaded', () => {
     })
     .catch(() => {});
 });
-
-// ===================== 3 MIT KRAUT (zuschaltbar ueber die Config) =====================
-const DMK_API = 'https://script.google.com/macros/s/AKfycbxXkHbHkiWKDfk4alZR4iK8tb-Nqj1DysP2fE-q53Sf4Okt4fP0DOs17_nPPhqLdquS9w/exec';
-const DMK_FARBEN = { Zugzwang: '#E8B930', FightClub: '#e2574c', Glashaus: '#4cc3d9' };
-function ladeDreimk() {
-  fetch(DMK_API, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'dmkStand' }) })
-    .then(r => r.json())
-    .then(d => {
-      const sec = document.getElementById('dreimk');
-      if (!d || !d.ok || !d.aktiv) { sec.hidden = true; return; }
-      const box = document.getElementById('dreimkTeams');
-      box.textContent = '';
-      d.teams.slice().sort((a, b) => b.punkte - a.punkte).forEach(t => {
-        const k = document.createElement('div'); k.className = 'dmk-team';
-        const n = document.createElement('div'); n.className = 'dmk-team-name'; n.textContent = t.name; n.style.color = DMK_FARBEN[t.name] || '';
-        const p = document.createElement('div'); p.className = 'dmk-team-punkte'; p.textContent = t.punkte;
-        const s = document.createElement('div'); s.className = 'dmk-team-sub'; s.textContent = 'Punkte';
-        k.append(n, p, s); box.append(k);
-      });
-      sec.hidden = false;
-    })
-    .catch(() => {});
-}
-document.addEventListener('DOMContentLoaded', ladeDreimk);
 
 var tickerAusConfig = false;
 function setzeTicker(t, vorlaeufig) {
