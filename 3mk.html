@@ -52,13 +52,6 @@
     text-align: center; padding: 12px 24px;
     padding-top: calc(12px + env(safe-area-inset-top));
   }
-  .app-box { display: flex; gap: 12px; align-items: center; }
-  .app-box img { width: 48px; height: 48px; border-radius: 10px; flex-shrink: 0; }
-  .app-box strong { color: var(--cream); display: block; }
-  .app-box > div { flex: 1; min-width: 0; }
-  .app-box button { margin-top: 6px; min-height: 44px; font-size: 17px; background: var(--yellow); border-color: var(--yellow); color: #141414; }
-  .app-schritte { margin: 6px 0 0 18px; }
-  .app-schritte li { margin-bottom: 4px; }
   .geheim { color: var(--cream-dim); margin-bottom: 12px; }
   .nav-logo {
     font-family: 'Barlow Condensed', sans-serif;
@@ -175,16 +168,6 @@
 <main>
   <h1>3 mit Kraut – Finale</h1>
   <p class="regeln" id="regeln" hidden></p>
-
-  <!-- Hinweis, wie man 3mK als App-Symbol aufs Handy bekommt; verschwindet, wenn die Seite schon als App laeuft -->
-  <div class="card app-box" id="appBox" hidden>
-    <img src="img/3mk/icon-192.png" alt="">
-    <div>
-      <strong>3mK als App-Symbol aufs Handy</strong>
-      <ol class="hinweis app-schritte" id="appText"></ol>
-      <button type="button" id="appKnopf" hidden>Jetzt installieren</button>
-    </div>
-  </div>
 
   <div class="msg err" id="fehler" role="alert" hidden></div>
   <p class="hinweis" id="laden">Stand wird geladen …</p>
@@ -304,7 +287,7 @@ function zeigeTeams() {
   const box = $('teams'); box.textContent = '';
   if (!stand.ergebnis) {
     // Ergebnis noch nicht oeffentlich: nur zeigen, wie viele je Mannschaft dabei sind
-    box.append(el('p', 'geheim', 'Der Stand ist noch geheim – das Ergebnis wird später bekanntgegeben.' + (alsApp ? ' Deine eigenen Punkte siehst Du unten.' : '')));
+    box.append(el('p', 'geheim', 'Der Stand ist noch geheim – das Ergebnis wird später bekanntgegeben. Deine eigenen Punkte siehst Du unten.'));
     stand.teams.forEach(t => {
       const d = el('div', 'team');
       d.append(el('div', 'team-platz', '–'), el('div', 'team-name t-' + t.name, t.name), el('div', 'team-punkte', '?'),
@@ -362,7 +345,6 @@ function zeigeMein() {
   $('meinTeam').textContent = eintrag.team;
   $('meinTeam').className = 'klein t-' + eintrag.team;
   $('meinPunkte').textContent = punkte(mein);
-  $('meinPunkte').parentElement.hidden = !alsApp;       // eigene Punkte nur in der installierten App
   const zu = !stand.offen;
   document.querySelectorAll('#boulder button').forEach((b, i) => {
     const v = mein.boulder[i];
@@ -535,35 +517,6 @@ async function laden() {
     if (!stand) fehler(netzText(e));
   }
 }
-
-// ---------- Als App-Symbol aufs Handy ----------
-// Die Seite laeuft auch im Browser; der Kasten oben erklaert, wie man sie auf den Home-Bildschirm legt.
-// Auf dem iPhone geht das nur von Hand ueber das Teilen-Menue (Apple laesst Webseiten nicht selbst installieren).
-const alsApp = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-(function() {
-  if (alsApp) return;
-  const ua = navigator.userAgent;
-  const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  // Apps wie WhatsApp oder Instagram oeffnen Links in einem eigenen Fenster – dort geht es nicht
-  const fremd = /FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)/.test(ua) || (ios && !/Safari/.test(ua));
-  const schritte = fremd
-    ? ['Tippe auf das Menü (⋯ oder ⋮) und wähle „Im Browser öffnen“ bzw. „In Safari öffnen“.', 'Dort stehen hier die Schritte für Dein Handy.']
-    : ios
-      ? ['Tippe unten in Safari auf „Teilen“ (Quadrat mit Pfeil nach oben).', 'Wähle „Zum Home-Bildschirm“.', 'Tippe oben rechts auf „Hinzufügen“.']
-      : ['Tippe oben rechts auf das Browser-Menü (⋮).', 'Wähle „App installieren“ oder „Zum Startbildschirm hinzufügen“.', 'Bestätige mit „Installieren“.'];
-  schritte.forEach(t => $('appText').append(el('li', '', t)));
-  $('appBox').hidden = false;
-  // Nur wenn der Browser es selbst anbietet (Android/Chrome), gibt es zusaetzlich einen Knopf
-  let angebot = null;
-  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); angebot = e; $('appKnopf').hidden = false; });
-  $('appKnopf').addEventListener('click', async () => {
-    if (!angebot) return;
-    const a = angebot; angebot = null; $('appKnopf').hidden = true;
-    a.prompt();
-    try { await a.userChoice; } catch (e) {}
-  });
-  window.addEventListener('appinstalled', () => { $('appBox').hidden = true; });
-})();
 
 ich = ladeIch();
 laden();
