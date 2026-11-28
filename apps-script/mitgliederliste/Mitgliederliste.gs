@@ -235,6 +235,7 @@ function doPost(e) {
     // Oeffentlich, ohne Anmeldung: Wettkampf „3 mit Kraut“ – Stand und eigene Ergebnisse
     if (action === 'dmkStand') return jsonResponse(dmkStand());
     if (action === 'dmkAnmelden') return jsonResponse(dmkAnmelden(body));
+    if (action === 'dmkEinloggen') return jsonResponse(dmkEinloggen(body));
     if (action === 'dmkSpeichern') return jsonResponse(dmkSpeichern(body));
     if (action === 'dmkAustragen') return jsonResponse(dmkAustragen(body));
 
@@ -5204,14 +5205,18 @@ function sbAlle() { sbErzeuge(false); }
 // ══════════════════════════════════════════════════════════════════════
 // Zuschaltbar ueber die Config: dreimk_aktiv = ja zeigt Abschnitt und Seite,
 // dreimk_eintragen = nein sperrt das Eintragen (Stand bleibt sichtbar).
-// Kein Login: Wer sich eintraegt, bekommt einen Schluessel, der nur auf seinem
-// Geraet liegt; damit aendert er seine eigenen Ergebnisse. In der Tabelle „3mK“
-// kann der Vorstand jederzeit Zeilen korrigieren oder loeschen.
+// Wer sich eintraegt, waehlt ein Passwort (zweimal eingeben, keine E-Mail) und bekommt
+// einen Schluessel, der auf seinem Geraet liegt; damit aendert er seine Ergebnisse.
+// Auf einem anderen Geraet meldet er sich mit Mannschaft, Name und Passwort wieder an.
+// In der Tabelle „3mK“ kann der Vorstand jederzeit Zeilen korrigieren oder loeschen.
 var DMK_TAB = '3mK';
-var DMK_KOPF = ['ID', 'Mannschaft', 'Name', 'Boulder', 'Bier', 'Liegestütze', 'Punkte', 'Tops', 'Zonen', 'Geändert', 'Schlüssel'];
+var DMK_KOPF = ['ID', 'Mannschaft', 'Name', 'Boulder', 'Bier', 'Liegestütze', 'Punkte', 'Tops', 'Zonen', 'Geändert', 'Schlüssel', 'Passwort'];
 var DMK_TEAMS = ['Zugzwang', 'FightClub', 'Glashaus'];
 var DMK_BOULDER = 30;        // geschraubte Boulder
-var DMK_MAX_TEAM = 10;       // Finalisten je Mannschaft
+var DMK_MAX_TEAM = 10;       // Finalisten je Mannschaft – wer darueber liegt, wird trotzdem eingetragen, der Vorstand bekommt eine Mail
+var DMK_MAX_TEAM_HART = 20;  // darueber nimmt die Seite niemanden mehr an (Schutz vor Unfug)
+var DMK_PW_MIN = 4;
+var DMK_MAX_LOGIN = 8;       // Anmeldeversuche je Name und Stunde
 var DMK_P_TOP = 10;          // Boulder geklettert (Zone inbegriffen)
 var DMK_P_ZONE = 5;          // nur Zone
 var DMK_MAX_BIER = 30;       // Obergrenzen gegen Tippfehler
@@ -5238,12 +5243,19 @@ function dmkZahl(v, max) {
 
 function dmkLeer() { return new Array(DMK_BOULDER + 1).join('.'); }
 
+// Tabellenblatt; ergaenzt fehlende Kopfspalten (Blatt aus einer aelteren Fassung)
+function dmkTab() {
+  var sheet = mdTab(DMK_TAB, DMK_KOPF);
+  if (sheet.getLastColumn() < DMK_KOPF.length) sheet.getRange(1, 1, 1, DMK_KOPF.length).setValues([DMK_KOPF]);
+  return sheet;
+}
+
 function dmkZeilen() {
-  return mdTabRows(mdTab(DMK_TAB, DMK_KOPF), DMK_KOPF.length).map(function(r, n) {
+  return mdTabRows(dmkTab(), DMK_KOPF.length).map(function(r, n) {
     var b = String(r[3] || '');
     if (!new RegExp('^[.ZT]{' + DMK_BOULDER + '}$').test(b)) b = (b.replace(/[^.ZT]/g, '.') + dmkLeer()).slice(0, DMK_BOULDER);
     return { zeile: n + 2, id: String(r[0] || ''), team: String(r[1] || ''), name: String(r[2] || ''), boulder: b,
-             bier: dmkZahl(r[4], 100000) || 0, liege: dmkZahl(r[5], 100000) || 0, schluessel: String(r[10] || '') };
+             bier: dmkZahl(r[4], 100000) || 0, liege: dmkZahl(r[5], 100000) || 0, schluessel: String(r[10] || ''), passwort: String(r[11] || '') };
   }).filter(function(t) { return t.id && DMK_TEAMS.indexOf(t.team) >= 0; });
 }
 
@@ -5277,6 +5289,13 @@ function dmkOffenFehler() {
   return '';
 }
 
+function dmkPasswortFehler(d) {
+  var pw = d && typeof d.passwort === 'string' ? d.passwort : '';
+  if (pw.length < DMK_PW_MIN || pw.length > 72) return 'Bitte wähle ein Passwort mit mindestens ' + DMK_PW_MIN + ' Zeichen.';
+  if (d.passwort2 !== pw) return 'Die beiden Passwörter stimmen nicht überein.';
+  return '';
+}
+
 function dmkAnmelden(d) {
   var zu = dmkOffenFehler();
   if (zu) return { error: zu };
@@ -5284,6 +5303,8 @@ function dmkAnmelden(d) {
   var name = mdText(d && d.name, 30);
   if (!team) return { error: 'Bitte wähle Deine Mannschaft.' };
   if (!name || name.length < 2 || !/^[A-Za-zÀ-ÖØ-öø-ÿ0-9][A-Za-zÀ-ÖØ-öø-ÿ0-9 .'\-]*$/.test(name)) return { error: 'Bitte gib Deinen Namen ein (nur Buchstaben, Ziffern, Leerzeichen, Punkt und Bindestrich).' };
+  var pwFehler = dmkPasswortFehler(d);
+  if (pwFehler) return { error: pwFehler };
   var cache = CacheService.getScriptCache();
   var n = parseInt(cache.get('dmk_anm') || '0', 10) || 0;
   if (n >= DMK_MAX_ANMELDUNGEN) return { error: 'Gerade tragen sich sehr viele ein. Bitte versuche es in ein paar Minuten noch einmal.' };
@@ -5292,13 +5313,59 @@ function dmkAnmelden(d) {
   lock.waitLock(15000);
   try {
     var alle = dmkZeilen().filter(function(t) { return t.team === team; });
-    if (alle.some(function(t) { return t.name.toLowerCase() === name.toLowerCase(); })) return { error: 'Den Namen „' + name + '“ gibt es bei ' + team + ' schon. Nimm bitte einen Zusatz, z. B. den Anfangsbuchstaben des Nachnamens.' };
-    if (alle.length >= DMK_MAX_TEAM) return { error: team + ' hat schon ' + DMK_MAX_TEAM + ' Finalisten. Stimmt etwas nicht, sag bitte dem Vorstand Bescheid.' };
+    if (alle.some(function(t) { return t.name.toLowerCase() === name.toLowerCase(); })) return { error: 'Den Namen „' + name + '“ gibt es bei ' + team + ' schon. Bist Du das, dann melde Dich unten mit Deinem Passwort an. Sonst nimm bitte einen Zusatz, z. B. den Anfangsbuchstaben des Nachnamens.' };
+    if (alle.length >= DMK_MAX_TEAM_HART) return { error: team + ' hat schon ' + alle.length + ' Einträge. Bitte sag dem Vorstand Bescheid.' };
     var id = Utilities.getUuid().replace(/-/g, '').slice(0, 10);
     var key = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
-    mdTab(DMK_TAB, DMK_KOPF).appendRow([id, team, name, dmkLeer(), 0, 0, 0, 0, 0, new Date(), mdHash(key)]);
+    dmkTab().appendRow([id, team, name, dmkLeer(), 0, 0, 0, 0, 0, new Date(), mdHash(key), pwMake(d.passwort)]);
     dmkCacheLeeren();
-    return { ok: true, id: id, key: key, stand: dmkStand() };
+    var out = { ok: true, id: id, key: key };
+    if (alle.length >= DMK_MAX_TEAM) {
+      // Ueberzaehlig: trotzdem eintragen, Hinweis zeigen, Vorstand per Mail informieren
+      out.hinweis = team + ' hatte schon ' + DMK_MAX_TEAM + ' Finalisten. Du bist trotzdem eingetragen – der Vorstand wurde informiert.';
+      dmkUeberzahlMail(team, name, alle.length + 1);
+    }
+    out.stand = dmkStand();
+    return out;
+  } finally { lock.releaseLock(); }
+}
+
+function dmkUeberzahlMail(team, name, anzahl) {
+  try {
+    MailApp.sendEmail({
+      to: getConfigValue('notify_mitgliedsantrag_email') || VEREIN_EMAIL_FALLBACK, name: 'Zugzwang Website',
+      subject: '3 mit Kraut: ' + team + ' hat jetzt ' + anzahl + ' Einträge (vorgesehen: ' + DMK_MAX_TEAM + ')',
+      body: 'Bei der Live-Wertung zum 3-mit-Kraut-Finale hat sich gerade „' + name + '“ für ' + team + ' eingetragen.\n\n' +
+        team + ' hat damit ' + anzahl + ' Einträge – vorgesehen sind ' + DMK_MAX_TEAM + ' Finalisten je Mannschaft. Der Eintrag wurde trotzdem angenommen und zählt in der Wertung mit.\n\n' +
+        'Ist das ein Versehen (z. B. falsche Mannschaft oder doppelt eingetragen), löscht bitte die Zeile im Tabellenblatt „3mK“ der Mitgliederliste.'
+    });
+  } catch (e) {
+    console.error('3mK: Mail zur Ueberzahl fehlgeschlagen: ' + e);
+  }
+}
+
+// Wieder anmelden (anderes Geraet, Browserdaten geloescht): Mannschaft, Name, Passwort.
+// Gibt einen neuen Geraete-Schluessel aus; der alte gilt danach nicht mehr.
+function dmkEinloggen(d) {
+  if (!dmkAktiv()) return { error: 'Der Wettkampf ist gerade nicht freigeschaltet.' };
+  var team = DMK_TEAMS.indexOf(d && d.team) >= 0 ? d.team : '';
+  var name = mdText(d && d.name, 30);
+  var pw = d && typeof d.passwort === 'string' ? d.passwort : '';
+  if (!team || !name || !pw) return { error: 'Bitte wähle Deine Mannschaft und gib Namen und Passwort ein.' };
+  var cache = CacheService.getScriptCache();
+  var ck = 'dmkl_' + mdHash(team + '|' + name.toLowerCase()).slice(0, 24);
+  var n = parseInt(cache.get(ck) || '0', 10) || 0;
+  if (n >= DMK_MAX_LOGIN) return { error: 'Zu viele Versuche. Bitte warte eine Stunde oder sag dem Vorstand Bescheid.' };
+  cache.put(ck, String(n + 1), 3600);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var t = dmkZeilen().filter(function(x) { return x.team === team && x.name.toLowerCase() === name.toLowerCase(); })[0];
+    if (!t || !t.passwort || !pwVerify(t.passwort, pw)) return { error: 'Mannschaft, Name oder Passwort stimmen nicht.' };
+    var key = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+    dmkTab().getRange(t.zeile, 11).setValue(mdHash(key));
+    cache.put(ck, '0', 3600);
+    return { ok: true, id: t.id, key: key, stand: dmkStand() };
   } finally { lock.releaseLock(); }
 }
 
@@ -5325,7 +5392,7 @@ function dmkSpeichern(d) {
     var t = dmkEigene(d);
     if (!t) return { error: 'Dein Eintrag wurde nicht gefunden. Bitte trage Dich neu ein.', weg: true };
     var w = dmkWertung(boulder, bier, liege);
-    mdTab(DMK_TAB, DMK_KOPF).getRange(t.zeile, 4, 1, 7).setValues([[boulder, bier, liege, w.punkte, w.tops, w.zonen, new Date()]]);
+    dmkTab().getRange(t.zeile, 4, 1, 7).setValues([[boulder, bier, liege, w.punkte, w.tops, w.zonen, new Date()]]);
     dmkCacheLeeren();
     return { ok: true, punkte: w.punkte, stand: dmkStand() };
   } finally { lock.releaseLock(); }
@@ -5339,7 +5406,7 @@ function dmkAustragen(d) {
   try {
     var t = dmkEigene(d);
     if (!t) return { error: 'Dein Eintrag wurde nicht gefunden.', weg: true };
-    mdTab(DMK_TAB, DMK_KOPF).deleteRow(t.zeile);
+    dmkTab().deleteRow(t.zeile);
     dmkCacheLeeren();
     return { ok: true, stand: dmkStand() };
   } finally { lock.releaseLock(); }

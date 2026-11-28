@@ -758,15 +758,15 @@ const dc=ctx(ss); load(dc,'apps-script/mitgliederliste/Mitgliederliste.gs');
 const setze=(k,v)=>{ const z=cfg.rows.find(r=>r[0]===k); if(z) z[1]=v; else cfg.rows.push([k,v,'']); };
 let d=post(dc,{action:'dmkStand'});
 ok(d.ok&&d.aktiv===false&&!d.teams,'3mK: ohne Config-Schalter nichts sichtbar');
-ok(/nicht freigeschaltet/.test(post(dc,{action:'dmkAnmelden',team:'Zugzwang',name:'Anna'}).error)&&!ss['3mK'],'3mK: ausgeschaltet -> kein Eintragen, kein Tabellenblatt');
+ok(/nicht freigeschaltet/.test(post(dc,{action:'dmkAnmelden',team:'Zugzwang',name:'Anna',passwort:'kraut1',passwort2:'kraut1'}).error)&&!ss['3mK'],'3mK: ausgeschaltet -> kein Eintragen, kein Tabellenblatt');
 setze('dreimk_aktiv','ja');
 d=post(dc,{action:'dmkStand'});
 ok(d.aktiv&&d.offen&&d.teams.map(t=>t.name).join()==='Zugzwang,FightClub,Glashaus'&&d.regeln.boulder===30&&d.regeln.top===10&&d.regeln.zone===5&&d.teilnehmer.length===0,'3mK: eingeschaltet -> drei Mannschaften, Regeln, leer');
-ok(/Mannschaft/.test(post(dc,{action:'dmkAnmelden',team:'Bayern',name:'Anna'}).error)&&/Namen/.test(post(dc,{action:'dmkAnmelden',team:'Zugzwang',name:'=X()'}).error)&&/Namen/.test(post(dc,{action:'dmkAnmelden',team:'Zugzwang',name:'A'}).error),'3mK: fremde Mannschaft, Formel und zu kurzer Name abgelehnt');
-const a=post(dc,{action:'dmkAnmelden',team:'Zugzwang',name:'  Anna   K. '});
+ok(/Mannschaft/.test(post(dc,{action:'dmkAnmelden',team:'Bayern',name:'Anna',passwort:'kraut1',passwort2:'kraut1'}).error)&&/Namen/.test(post(dc,{action:'dmkAnmelden',team:'Zugzwang',name:'=X()',passwort:'kraut1',passwort2:'kraut1'}).error)&&/Namen/.test(post(dc,{action:'dmkAnmelden',team:'Zugzwang',name:'A',passwort:'kraut1',passwort2:'kraut1'}).error),'3mK: fremde Mannschaft, Formel und zu kurzer Name abgelehnt');
+const a=post(dc,{action:'dmkAnmelden',team:'Zugzwang',name:'  Anna   K. ',passwort:'kraut1',passwort2:'kraut1'});
 ok(a.ok&&/^[0-9a-f]{10}$/.test(a.id)&&/^[0-9a-f]{64}$/.test(a.key)&&a.stand.teilnehmer[0].name==='Anna K.'&&a.stand.teilnehmer[0].punkte===0,'3mK: eintragen liefert ID und Geraete-Schluessel');
 ok(ss['3mK'].rows[1][10]!==a.key&&ss['3mK'].rows[1][10].length===64&&!JSON.stringify(a.stand).includes(a.key)&&!JSON.stringify(a.stand).includes(ss['3mK'].rows[1][10]),'3mK: Schluessel nur als Hash in der Tabelle, nie im Stand');
-ok(/gibt es bei Zugzwang schon/.test(post(dc,{action:'dmkAnmelden',team:'Zugzwang',name:'anna k.'}).error)&&post(dc,{action:'dmkAnmelden',team:'Glashaus',name:'Anna K.'}).ok,'3mK: gleicher Name nur innerhalb einer Mannschaft gesperrt');
+ok(/gibt es bei Zugzwang schon/.test(post(dc,{action:'dmkAnmelden',team:'Zugzwang',name:'anna k.',passwort:'kraut1',passwort2:'kraut1'}).error)&&post(dc,{action:'dmkAnmelden',team:'Glashaus',name:'Anna K.',passwort:'kraut1',passwort2:'kraut1'}).ok,'3mK: gleicher Name nur innerhalb einer Mannschaft gesperrt');
 const b30=s=>(s+'.'.repeat(30)).slice(0,30);
 let s1=post(dc,{action:'dmkSpeichern',id:a.id,key:a.key,boulder:b30('TTZ'),bier:2,liege:13});
 ok(s1.ok&&s1.punkte===40&&s1.stand.teams[0].punkte===40&&s1.stand.teams[0].tops===2&&s1.stand.teams[0].zonen===1&&s1.stand.teilnehmer[0].name==='Anna K.','3mK: Punkte = 2 Tops (20) + 1 Zone (5) + 2 Bier + 13 Liegestuetze = 40');
@@ -775,16 +775,29 @@ ok(post(dc,{action:'dmkSpeichern',id:a.id,key:a.key,boulder:'T'.repeat(30),bier:
 ok(/nicht gefunden/.test(post(dc,{action:'dmkSpeichern',id:a.id,key:'0'.repeat(64),boulder:b30(''),bier:0,liege:0}).error)&&ss['3mK'].rows[1][6]===300,'3mK: falscher Schluessel aendert nichts');
 ok(post(dc,{action:'dmkSpeichern',id:a.id,key:a.key,boulder:'TT',bier:0,liege:0}).error&&post(dc,{action:'dmkSpeichern',id:a.id,key:a.key,boulder:b30('X'),bier:0,liege:0}).error&&/Bier/.test(post(dc,{action:'dmkSpeichern',id:a.id,key:a.key,boulder:b30(''),bier:-1,liege:0}).error)&&/Bier/.test(post(dc,{action:'dmkSpeichern',id:a.id,key:a.key,boulder:b30(''),bier:1.5,liege:0}).error)&&/Liegest/.test(post(dc,{action:'dmkSpeichern',id:a.id,key:a.key,boulder:b30(''),bier:0,liege:99999}).error),'3mK: unvollstaendige Boulder, negative, halbe und riesige Zahlen abgelehnt');
 // Mannschaft voll
-for(let i=1;i<=10;i++) post(dc,{action:'dmkAnmelden',team:'FightClub',name:'Fighter '+i});
-ok(/schon 10 Finalisten/.test(post(dc,{action:'dmkAnmelden',team:'FightClub',name:'Elfter'}).error)&&post(dc,{action:'dmkStand'}).teams[1].teilnehmer===10,'3mK: hoechstens 10 je Mannschaft');
+for(let i=1;i<=10;i++) post(dc,{action:'dmkAnmelden',team:'FightClub',name:'Fighter '+i,passwort:'kraut1',passwort2:'kraut1'});
+const mailsVor=dc.mails.length; const elf=post(dc,{action:'dmkAnmelden',team:'FightClub',name:'Elfter',passwort:'kraut1',passwort2:'kraut1'});
+ok(elf.ok&&/trotzdem eingetragen/.test(elf.hinweis)&&post(dc,{action:'dmkStand'}).teams[1].teilnehmer===11&&dc.mails.length===mailsVor+1&&/FightClub hat jetzt 11 Einträge/.test(dc.mails[dc.mails.length-1].subject)&&/Elfter/.test(dc.mails[dc.mails.length-1].body),'3mK: der Elfte wird trotzdem eingetragen, Hinweis + Mail an den Vorstand');
+ok(!a.hinweis&&!post(dc,{action:'dmkAnmelden',team:'Glashaus',name:'Zehnte nicht',passwort:'kraut1',passwort2:'kraut1'}).hinweis&&dc.mails.length===mailsVor+1,'3mK: bis 10 kein Hinweis, keine Mail');
+for(let i=12;i<=20;i++) post(dc,{action:'dmkAnmelden',team:'FightClub',name:'Fighter '+i,passwort:'kraut1',passwort2:'kraut1'});
+ok(/schon 20 Einträge/.test(post(dc,{action:'dmkAnmelden',team:'FightClub',name:'Einundzwanzig',passwort:'kraut1',passwort2:'kraut1'}).error),'3mK: bei 20 ist endgueltig Schluss');
+// Passwort
+ok(/mindestens 4/.test(post(dc,{action:'dmkAnmelden',team:'Glashaus',name:'Kurz',passwort:'abc',passwort2:'abc'}).error)&&/stimmen nicht überein/.test(post(dc,{action:'dmkAnmelden',team:'Glashaus',name:'Kurz',passwort:'abcd',passwort2:'abce'}).error)&&/mindestens 4/.test(post(dc,{action:'dmkAnmelden',team:'Glashaus',name:'Kurz'}).error),'3mK: Passwort zu kurz, ungleich oder fehlend abgelehnt');
+ok(/^zz1\$/.test(ss['3mK'].rows[1][11])&&!JSON.stringify(ss['3mK'].rows).includes('kraut1')&&!JSON.stringify(post(dc,{action:'dmkStand'})).includes('zz1$'),'3mK: Passwort nur als Hash in der Tabelle, nie im Stand');
+ok(/stimmen nicht/.test(post(dc,{action:'dmkEinloggen',team:'Zugzwang',name:'Anna K.',passwort:'falsch'}).error)&&/stimmen nicht/.test(post(dc,{action:'dmkEinloggen',team:'Glashaus',name:'Niemand',passwort:'kraut1'}).error)&&/stimmen nicht/.test(post(dc,{action:'dmkEinloggen',team:'FightClub',name:'Anna K.',passwort:'kraut1'}).error),'3mK: Anmelden mit falschem Passwort, unbekanntem Namen oder falscher Mannschaft abgelehnt');
+const neuG=post(dc,{action:'dmkEinloggen',team:'Zugzwang',name:'anna k.',passwort:'kraut1'});
+ok(neuG.ok&&neuG.id===a.id&&neuG.key!==a.key&&post(dc,{action:'dmkSpeichern',id:a.id,key:neuG.key,boulder:'T'.repeat(30),bier:0,liege:0}).ok&&/nicht gefunden/.test(post(dc,{action:'dmkSpeichern',id:a.id,key:a.key,boulder:'T'.repeat(30),bier:0,liege:0}).error),'3mK: wieder anmelden gibt neuen Geraete-Schluessel, der alte gilt nicht mehr');
+a.key=neuG.key;
+for(let i=0;i<8;i++) post(dc,{action:'dmkEinloggen',team:'Glashaus',name:'Gina X',passwort:'x'+i});
+ok(/Zu viele Versuche/.test(post(dc,{action:'dmkEinloggen',team:'Glashaus',name:'Gina X',passwort:'kraut1'}).error),'3mK: nach 8 Fehlversuchen je Name eine Stunde Pause');
 // Vorstand korrigiert direkt in der Tabelle: Punkte-Spalte ist egal, gerechnet wird aus den Angaben
 ss['3mK'].rows[1][6]=99999; ss['3mK'].rows[1][4]=3;
-post(dc,{action:'dmkAnmelden',team:'Glashaus',name:'Gina'});
+post(dc,{action:'dmkAnmelden',team:'Glashaus',name:'Gina',passwort:'kraut1',passwort2:'kraut1'});
 ok(post(dc,{action:'dmkStand'}).teams[0].punkte===303,'3mK: Stand wird aus Boulder/Bier/Liegestuetzen gerechnet, nicht aus der Punkte-Spalte');
 // Eintragen sperren: Stand bleibt, Aendern nicht mehr
 setze('dreimk_eintragen','nein');
 d=post(dc,{action:'dmkStand'});
-ok(d.aktiv&&d.offen===false&&d.teams[0].punkte===303&&/geschlossen/.test(post(dc,{action:'dmkSpeichern',id:a.id,key:a.key,boulder:b30(''),bier:0,liege:0}).error)&&/geschlossen/.test(post(dc,{action:'dmkAnmelden',team:'Glashaus',name:'Spaet'}).error)&&/geschlossen/.test(post(dc,{action:'dmkAustragen',id:a.id,key:a.key}).error),'3mK: gesperrt -> Stand sichtbar, kein Eintragen/Aendern/Austragen');
+ok(d.aktiv&&d.offen===false&&d.teams[0].punkte===303&&/geschlossen/.test(post(dc,{action:'dmkSpeichern',id:a.id,key:a.key,boulder:b30(''),bier:0,liege:0}).error)&&/geschlossen/.test(post(dc,{action:'dmkAnmelden',team:'Glashaus',name:'Spaet',passwort:'kraut1',passwort2:'kraut1'}).error)&&/geschlossen/.test(post(dc,{action:'dmkAustragen',id:a.id,key:a.key}).error),'3mK: gesperrt -> Stand sichtbar, kein Eintragen/Aendern/Austragen');
 setze('dreimk_eintragen','ja');
 const vor=ss['3mK'].rows.length;
 ok(/nicht gefunden/.test(post(dc,{action:'dmkAustragen',id:a.id,key:'f'.repeat(64)}).error)&&ss['3mK'].rows.length===vor&&post(dc,{action:'dmkAustragen',id:a.id,key:a.key}).ok&&ss['3mK'].rows.length===vor-1&&!post(dc,{action:'dmkStand'}).teilnehmer.some(t=>t.id===a.id),'3mK: austragen nur mit eigenem Schluessel');

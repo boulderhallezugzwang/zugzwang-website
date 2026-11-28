@@ -101,7 +101,7 @@
 
   /* Eintragen */
   label { display: block; font-size: 13px; color: var(--cream-dim); margin-bottom: 6px; }
-  input[type=text], input[type=number] {
+  input[type=text], input[type=number], input[type=password] {
     width: 100%; min-height: 48px; padding: 10px 12px; font: inherit; font-size: 16px;
     color: var(--cream); background: var(--dark); border: 1px solid var(--dark-border); border-radius: var(--radius);
   }
@@ -174,9 +174,16 @@
       <label id="teamLabel">Deine Mannschaft</label>
       <div class="teamwahl" id="teamwahl" role="group" aria-labelledby="teamLabel"></div>
       <label for="name">Dein Name</label>
-      <input type="text" id="name" maxlength="30" autocomplete="given-name" autocapitalize="words" placeholder="z. B. Anna K.">
+      <input type="text" id="name" maxlength="30" autocomplete="off" autocapitalize="words" placeholder="z. B. Anna K.">
+      <label for="pw1" style="margin-top:12px;" id="pw1Label">Passwort wählen (mindestens 4 Zeichen)</label>
+      <input type="password" id="pw1" maxlength="72" autocomplete="new-password">
+      <div id="pw2Feld">
+        <label for="pw2" style="margin-top:12px;">Passwort wiederholen</label>
+        <input type="password" id="pw2" maxlength="72" autocomplete="new-password">
+      </div>
       <button type="button" class="haupt" id="anmeldenKnopf">Ich bin dabei</button>
-      <p class="hinweis" style="margin-top:10px;">Kein Passwort nötig. Deine Ergebnisse änderst Du später auf diesem Gerät.</p>
+      <p class="hinweis" style="margin-top:10px;" id="anmeldenHinweis">Mit dem Passwort kommst Du später wieder an Deine Ergebnisse – auch auf einem anderen Handy. Eine E-Mail-Adresse brauchst Du nicht.</p>
+      <p style="margin-top:6px;"><button type="button" class="link" id="modusKnopf">Schon eingetragen? Hier anmelden</button></p>
     </div>
 
     <!-- eingetragen -->
@@ -189,6 +196,7 @@
         <div class="meinpunkte"><span id="meinPunkte">0</span> P</div>
       </div>
       <div class="status" id="status" role="status"></div>
+      <div class="msg ok" id="hinweisUeber" hidden></div>
 
       <p class="legende">Boulder antippen: einmal = <strong style="color:var(--yellow-light)">Zone</strong>, zweimal = <strong style="color:var(--success)">geklettert</strong>, dreimal = wieder leer.</p>
       <div class="boulder" id="boulder"></div>
@@ -243,6 +251,7 @@ let stand = null;          // letzter Stand vom Server
 let ich = null;            // { id, key } – liegt nur auf diesem Gerät
 let mein = null;           // { boulder: [..'.'|'Z'|'T'], bier, liege } – was ich gerade eingetragen habe
 let gewaehltesTeam = '';
+let wiederAnmelden = false;   // false: neu eintragen, true: mit Passwort wieder anmelden
 let offenSpeichern = false, speichertGerade = false, timer = null;
 
 function merkeIch(v) { ich = v; try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch (e) {} }
@@ -273,7 +282,7 @@ function zeigeTeams() {
     d.append(el('div', 'team-platz', platz), el('div', 'team-name t-' + t.name, t.name), el('div', 'team-punkte', String(t.punkte)));
     const balken = el('div', 'balken'); const b = el('span', 'b-' + t.name); b.style.width = Math.round(t.punkte / max * 100) + '%'; balken.append(b);
     d.append(balken, el('div', 'team-detail',
-      t.teilnehmer + ' von ' + stand.regeln.maxTeam + ' eingetragen · ' + t.tops + (t.tops === 1 ? ' Top · ' : ' Tops · ') + t.zonen + (t.zonen === 1 ? ' Zone · ' : ' Zonen · ') + t.bier + ' Bier · ' + t.liege + ' Liegestütze'));
+      t.teilnehmer + ' eingetragen · ' + t.tops + (t.tops === 1 ? ' Top · ' : ' Tops · ') + t.zonen + (t.zonen === 1 ? ' Zone · ' : ' Zonen · ') + t.bier + ' Bier · ' + t.liege + ' Liegestütze'));
     box.append(d);
   });
 }
@@ -412,20 +421,40 @@ async function speichern() {
   } finally { speichertGerade = false; }
 }
 
+function setzeModus(wieder) {
+  wiederAnmelden = wieder;
+  $('pw2Feld').hidden = wieder;
+  $('pw1Label').textContent = wieder ? 'Dein Passwort' : 'Passwort wählen (mindestens 4 Zeichen)';
+  $('pw1').autocomplete = wieder ? 'current-password' : 'new-password';
+  $('anmeldenKnopf').textContent = wieder ? 'Anmelden' : 'Ich bin dabei';
+  $('anmeldenHinweis').hidden = wieder;
+  $('modusKnopf').textContent = wieder ? 'Noch nicht eingetragen? Hier mitmachen' : 'Schon eingetragen? Hier anmelden';
+  fehler('');
+}
+$('modusKnopf').addEventListener('click', () => setzeModus(!wiederAnmelden));
+
 $('anmeldenKnopf').addEventListener('click', async () => {
   fehler('');
   const name = $('name').value.replace(/\s+/g, ' ').trim();
+  const pw = $('pw1').value;
   if (!gewaehltesTeam) { fehler('Bitte wähle zuerst Deine Mannschaft.'); return; }
   if (name.length < 2) { fehler('Bitte gib Deinen Namen ein.'); $('name').focus(); return; }
+  if (!wiederAnmelden && pw.length < 4) { fehler('Bitte wähle ein Passwort mit mindestens 4 Zeichen.'); $('pw1').focus(); return; }
+  if (!wiederAnmelden && pw !== $('pw2').value) { fehler('Die beiden Passwörter stimmen nicht überein.'); $('pw2').focus(); return; }
+  if (wiederAnmelden && !pw) { fehler('Bitte gib Dein Passwort ein.'); $('pw1').focus(); return; }
   $('anmeldenKnopf').disabled = true;
   try {
-    const r = await post({ action: 'dmkAnmelden', team: gewaehltesTeam, name: name });
-    if (!r || !r.ok) throw new Error((r && r.error) || 'Das Eintragen hat nicht geklappt.');
+    const r = await post(wiederAnmelden
+      ? { action: 'dmkEinloggen', team: gewaehltesTeam, name: name, passwort: pw }
+      : { action: 'dmkAnmelden', team: gewaehltesTeam, name: name, passwort: pw, passwort2: $('pw2').value });
+    if (!r || !r.ok) throw new Error((r && r.error) || 'Das hat nicht geklappt.');
     merkeIch({ id: r.id, key: r.key }); mein = null;
+    $('pw1').value = ''; $('pw2').value = '';
     uebernimm(r.stand, true);
-    setzeStatus('Du bist dabei – jetzt Ergebnisse eintragen.');
+    setzeStatus(wiederAnmelden ? 'Willkommen zurück.' : 'Du bist dabei – jetzt Ergebnisse eintragen.');
+    $('hinweisUeber').textContent = r.hinweis || ''; $('hinweisUeber').hidden = !r.hinweis;
     $('meinTitel').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  } catch (e) { fehler(netzText(e)); }
+  } catch (e) { fehler(netzText(e)); $('fehler').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   finally { $('anmeldenKnopf').disabled = false; }
 });
 
