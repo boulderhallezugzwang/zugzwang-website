@@ -761,6 +761,9 @@ ok(d.ok&&d.aktiv===false&&!d.teams,'3mK: ohne Config-Schalter nichts sichtbar');
 ok(/nicht freigeschaltet/.test(post(dc,{action:'dmkAnmelden',team:'Zugzwang',name:'Anna',passwort:'kraut1',passwort2:'kraut1'}).error)&&!ss['3mK'],'3mK: ausgeschaltet -> kein Eintragen, kein Tabellenblatt');
 setze('dreimk_aktiv','ja');
 d=post(dc,{action:'dmkStand'});
+ok(d.aktiv&&d.ergebnis===false&&d.teilnehmer.length===0&&d.teams.length===3&&d.teams[0].punkte===undefined,'3mK: Ergebnis ist zunaechst nicht oeffentlich');
+setze('dreimk_ergebnis','ja');
+d=post(dc,{action:'dmkStand'});
 ok(d.aktiv&&d.offen&&d.teams.map(t=>t.name).join()==='Zugzwang,FightClub,Glashaus'&&d.regeln.boulder===30&&d.regeln.top===10&&d.regeln.zone===5&&d.teilnehmer.length===0,'3mK: eingeschaltet -> drei Mannschaften, Regeln, leer');
 ok(/Mannschaft/.test(post(dc,{action:'dmkAnmelden',team:'Bayern',name:'Anna',passwort:'kraut1',passwort2:'kraut1'}).error)&&/Namen/.test(post(dc,{action:'dmkAnmelden',team:'Zugzwang',name:'=X()',passwort:'kraut1',passwort2:'kraut1'}).error)&&/Namen/.test(post(dc,{action:'dmkAnmelden',team:'Zugzwang',name:'A',passwort:'kraut1',passwort2:'kraut1'}).error),'3mK: fremde Mannschaft, Formel und zu kurzer Name abgelehnt');
 const a=post(dc,{action:'dmkAnmelden',team:'Zugzwang',name:'  Anna   K. ',passwort:'kraut1',passwort2:'kraut1'});
@@ -801,6 +804,20 @@ ok(d.aktiv&&d.offen===false&&d.teams[0].punkte===303&&/geschlossen/.test(post(dc
 setze('dreimk_eintragen','ja');
 const vor=ss['3mK'].rows.length;
 ok(/nicht gefunden/.test(post(dc,{action:'dmkAustragen',id:a.id,key:'f'.repeat(64)}).error)&&ss['3mK'].rows.length===vor&&post(dc,{action:'dmkAustragen',id:a.id,key:a.key}).ok&&ss['3mK'].rows.length===vor-1&&!post(dc,{action:'dmkStand'}).teilnehmer.some(t=>t.id===a.id),'3mK: austragen nur mit eigenem Schluessel');
+// Ergebnis geheim: niemand sieht Punkte anderer, jeder nur seinen eigenen Eintrag
+const g=post(dc,{action:'dmkEinloggen',team:'Glashaus',name:'Gina',passwort:'kraut1'});
+post(dc,{action:'dmkSpeichern',id:g.id,key:g.key,boulder:b30('TZ'),bier:1,liege:2});
+setze('dreimk_ergebnis','nein');
+d=post(dc,{action:'dmkStand'});
+ok(d.ergebnis===false&&d.teilnehmer.length===0&&d.ich===null&&d.teams.every(t=>t.punkte===undefined&&t.tops===undefined&&typeof t.teilnehmer==='number')&&d.teams[2].teilnehmer>=1&&!/"boulder":"|punkte/.test(JSON.stringify(d).replace(/"regeln":\{[^}]*\}/,'')),'3mK geheim: Stand ohne Punkte und ohne Teilnehmerliste, nur Anzahl je Mannschaft');
+d=post(dc,{action:'dmkStand',id:g.id,key:g.key});
+ok(d.ich&&d.ich.name==='Gina'&&d.ich.punkte===18&&d.ich.boulder===b30('TZ')&&d.teilnehmer.length===0,'3mK geheim: eigener Eintrag mit Punkten kommt trotzdem (10+5+1+2=18)');
+ok(post(dc,{action:'dmkStand',id:g.id,key:'0'.repeat(64)}).ich===null,'3mK geheim: mit falschem Schluessel kein fremder Eintrag');
+const sg=post(dc,{action:'dmkSpeichern',id:g.id,key:g.key,boulder:b30('TT'),bier:0,liege:0});
+ok(sg.ok&&sg.punkte===20&&sg.stand.ich.punkte===20&&sg.stand.teilnehmer.length===0&&sg.stand.teams[0].punkte===undefined,'3mK geheim: Speichern geht, Antwort verraet keinen fremden Stand');
+setze('dreimk_ergebnis','ja');
+d=post(dc,{action:'dmkStand',id:g.id,key:g.key});
+ok(d.ergebnis===true&&d.teilnehmer.some(t=>t.id===g.id&&t.punkte===20)&&d.ich.punkte===20&&d.teams[2].punkte>=20,'3mK: Ergebnis oeffentlich geschaltet -> alles sichtbar, sofort');
 setze('dreimk_aktiv','nein');
 ok(post(dc,{action:'dmkStand'}).aktiv===false,'3mK: wieder ausgeschaltet -> nichts sichtbar');
 }

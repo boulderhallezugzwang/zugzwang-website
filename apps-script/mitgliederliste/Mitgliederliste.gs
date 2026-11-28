@@ -233,7 +233,7 @@ function doPost(e) {
     if (action === 'mdEmailBestaetigen') return jsonResponse(mdEmailBestaetigen(body.t));
 
     // Oeffentlich, ohne Anmeldung: Wettkampf „3 mit Kraut“ – Stand und eigene Ergebnisse
-    if (action === 'dmkStand') return jsonResponse(dmkStand());
+    if (action === 'dmkStand') return jsonResponse(dmkStand(body));
     if (action === 'dmkAnmelden') return jsonResponse(dmkAnmelden(body));
     if (action === 'dmkEinloggen') return jsonResponse(dmkEinloggen(body));
     if (action === 'dmkSpeichern') return jsonResponse(dmkSpeichern(body));
@@ -5204,7 +5204,9 @@ function sbAlle() { sbErzeuge(false); }
 // 3MK – Finale „3 mit Kraut“: Mannschaftswertung, jeder traegt sich selbst ein
 // ══════════════════════════════════════════════════════════════════════
 // Zuschaltbar ueber die Config: dreimk_aktiv = ja zeigt Abschnitt und Seite,
-// dreimk_eintragen = nein sperrt das Eintragen (Stand bleibt sichtbar).
+// dreimk_eintragen = nein sperrt das Eintragen (Stand bleibt sichtbar),
+// dreimk_ergebnis = ja macht Mannschafts- und Einzelwertung fuer alle sichtbar –
+// sonst sieht jeder nur seine eigenen Ergebnisse (Stand bleibt bis zur Bekanntgabe geheim).
 // Wer sich eintraegt, waehlt ein Passwort (zweimal eingeben, keine E-Mail) und bekommt
 // einen Schluessel, der auf seinem Geraet liegt; damit aendert er seine Ergebnisse.
 // Auf einem anderen Geraet meldet er sich mit Mannschaft, Name und Passwort wieder an.
@@ -5261,12 +5263,11 @@ function dmkZeilen() {
 
 function dmkCacheLeeren() { try { CacheService.getScriptCache().put('dmk_stand', '', 1); } catch (e) {} }
 
-function dmkStand() {
-  if (!dmkAktiv()) return { ok: true, aktiv: false };
+// Vollstaendiger Stand (intern, kurz zwischengespeichert)
+function dmkStandVoll() {
   var cache = CacheService.getScriptCache();
   var fertig = cache.get('dmk_stand');
-  var offen = getConfigValue('dreimk_eintragen') !== 'nein';   // nie aus dem Cache: Sperren soll sofort wirken
-  if (fertig) { try { var alt = JSON.parse(fertig); alt.offen = offen; return alt; } catch (e) {} }
+  if (fertig) { try { return JSON.parse(fertig); } catch (e) {} }
   var teams = {};
   DMK_TEAMS.forEach(function(t) { teams[t] = { name: t, punkte: 0, teilnehmer: 0, tops: 0, zonen: 0, bier: 0, liege: 0 }; });
   // Punkte werden immer aus Boulder, Bier und Liegestuetzen gerechnet – nicht aus der Spalte „Punkte“
@@ -5276,10 +5277,27 @@ function dmkStand() {
     return { id: t.id, team: t.team, name: t.name, boulder: t.boulder, bier: t.bier, liege: t.liege, tops: w.tops, zonen: w.zonen, punkte: w.punkte };
   });
   teilnehmer.sort(function(a, b) { return b.punkte - a.punkte || (a.name < b.name ? -1 : 1); });
-  var out = { ok: true, aktiv: true, offen: offen,
-    regeln: { boulder: DMK_BOULDER, top: DMK_P_TOP, zone: DMK_P_ZONE, maxTeam: DMK_MAX_TEAM, maxBier: DMK_MAX_BIER, maxLiege: DMK_MAX_LIEGE },
-    teams: DMK_TEAMS.map(function(t) { return teams[t]; }), teilnehmer: teilnehmer };
+  var out = { teams: DMK_TEAMS.map(function(t) { return teams[t]; }), teilnehmer: teilnehmer };
   try { cache.put('dmk_stand', JSON.stringify(out), 8); } catch (e) {}
+  return out;
+}
+
+// Was die App sieht. wer = { id, key } (optional): dann kommt der eigene Eintrag als „ich“ mit –
+// auch solange das Ergebnis noch nicht oeffentlich ist.
+function dmkStand(wer) {
+  if (!dmkAktiv()) return { ok: true, aktiv: false };
+  var voll = dmkStandVoll();
+  // Schalter nie aus dem Cache: Sperren und Veroeffentlichen sollen sofort wirken
+  var oeffentlich = getConfigValue('dreimk_ergebnis') === 'ja';
+  var out = { ok: true, aktiv: true, offen: getConfigValue('dreimk_eintragen') !== 'nein', ergebnis: oeffentlich,
+    regeln: { boulder: DMK_BOULDER, top: DMK_P_TOP, zone: DMK_P_ZONE, maxTeam: DMK_MAX_TEAM, maxBier: DMK_MAX_BIER, maxLiege: DMK_MAX_LIEGE },
+    teams: oeffentlich ? voll.teams : voll.teams.map(function(t) { return { name: t.name, teilnehmer: t.teilnehmer }; }),
+    teilnehmer: oeffentlich ? voll.teilnehmer : [], ich: null };
+  var eigener = wer && wer.id ? dmkEigene(wer) : null;
+  if (eigener) {
+    var w = dmkWertung(eigener.boulder, eigener.bier, eigener.liege);
+    out.ich = { id: eigener.id, team: eigener.team, name: eigener.name, boulder: eigener.boulder, bier: eigener.bier, liege: eigener.liege, tops: w.tops, zonen: w.zonen, punkte: w.punkte };
+  }
   return out;
 }
 
@@ -5325,7 +5343,7 @@ function dmkAnmelden(d) {
       out.hinweis = team + ' hatte schon ' + DMK_MAX_TEAM + ' Finalisten. Du bist trotzdem eingetragen – der Vorstand wurde informiert.';
       dmkUeberzahlMail(team, name, alle.length + 1);
     }
-    out.stand = dmkStand();
+    out.stand = dmkStand({ id: id, key: key });
     return out;
   } finally { lock.releaseLock(); }
 }
@@ -5365,7 +5383,7 @@ function dmkEinloggen(d) {
     var key = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
     dmkTab().getRange(t.zeile, 11).setValue(mdHash(key));
     cache.put(ck, '0', 3600);
-    return { ok: true, id: t.id, key: key, stand: dmkStand() };
+    return { ok: true, id: t.id, key: key, stand: dmkStand({ id: t.id, key: key }) };
   } finally { lock.releaseLock(); }
 }
 
@@ -5394,7 +5412,7 @@ function dmkSpeichern(d) {
     var w = dmkWertung(boulder, bier, liege);
     dmkTab().getRange(t.zeile, 4, 1, 7).setValues([[boulder, bier, liege, w.punkte, w.tops, w.zonen, new Date()]]);
     dmkCacheLeeren();
-    return { ok: true, punkte: w.punkte, stand: dmkStand() };
+    return { ok: true, punkte: w.punkte, stand: dmkStand(d) };
   } finally { lock.releaseLock(); }
 }
 

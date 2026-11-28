@@ -3347,6 +3347,10 @@ function cfgRender() {
   html += '<input type="checkbox" id="cfg_dreimk_eintragen" ' + (cfgGetVal('dreimk_eintragen') === 'nein' ? '' : 'checked') + ' style="width:18px;height:18px;">';
   html += 'Teilnehmer dürfen Ergebnisse eintragen (Haken weg = Stand ist endgültig)';
   html += '</label>';
+  html += '<label style="display:flex;align-items:center;gap:8px;margin-top:8px;cursor:pointer;">';
+  html += '<input type="checkbox" id="cfg_dreimk_ergebnis" ' + (cfgGetVal('dreimk_ergebnis') === 'ja' ? 'checked' : '') + ' style="width:18px;height:18px;">';
+  html += 'Ergebnis öffentlich machen (Haken weg = jeder sieht nur seine eigenen Punkte)';
+  html += '</label>';
   html += '<p style="color:var(--text-dim);font-size:13px;margin-top:8px;">Auf der Webseite erscheint dazu nichts – die Teilnehmer bekommen die Adresse und legen sie als App auf den Home-Bildschirm. Die Einträge stehen in der Mitgliederliste im Tabellenblatt „3mK“. Dort lassen sich Zeilen korrigieren oder löschen; für einen neuen Wettkampf alle Zeilen unter der Kopfzeile löschen.</p>';
   html += '</div>';
 
@@ -3512,6 +3516,8 @@ function cfgSave() {
   if (dmkAktivEl) items.push({ key: 'dreimk_aktiv', value: dmkAktivEl.checked ? 'ja' : 'nein' });
   var dmkEintragenEl = document.getElementById('cfg_dreimk_eintragen');
   if (dmkEintragenEl) items.push({ key: 'dreimk_eintragen', value: dmkEintragenEl.checked ? 'ja' : 'nein' });
+  var dmkErgebnisEl = document.getElementById('cfg_dreimk_ergebnis');
+  if (dmkErgebnisEl) items.push({ key: 'dreimk_ergebnis', value: dmkErgebnisEl.checked ? 'ja' : 'nein' });
   var dienstTelEl = document.getElementById('cfg_dienste_kontakt_telefon');
   if (dienstTelEl) items.push({ key: 'dienste_kontakt_telefon', value: dienstTelEl.value.trim() });
   ['dienste_limit', 'dienste_hd_sperre_tage', 'dienste_austragen_tage',

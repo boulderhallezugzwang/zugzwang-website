@@ -55,7 +55,11 @@
   .app-box { display: flex; gap: 12px; align-items: center; }
   .app-box img { width: 48px; height: 48px; border-radius: 10px; flex-shrink: 0; }
   .app-box strong { color: var(--cream); display: block; }
-  .app-box button { margin-top: 8px; min-height: 40px; font-size: 16px; }
+  .app-box > div { flex: 1; min-width: 0; }
+  .app-box button { margin-top: 6px; min-height: 44px; font-size: 17px; background: var(--yellow); border-color: var(--yellow); color: #141414; }
+  .app-schritte { margin: 10px 0 0 18px; }
+  .app-schritte li { margin-bottom: 4px; }
+  .geheim { color: var(--cream-dim); margin-bottom: 12px; }
   .nav-logo {
     font-family: 'Barlow Condensed', sans-serif;
     font-weight: 800; font-size: 22px;
@@ -172,6 +176,16 @@
   <h1>3 mit Kraut – Finale</h1>
   <p class="regeln" id="regeln" hidden></p>
 
+  <!-- Installieren; verschwindet, wenn die Seite schon als App laeuft -->
+  <div class="card app-box" id="appBox" hidden>
+    <img src="img/3mk/icon-192.png" alt="">
+    <div>
+      <strong>3mK als App aufs Handy</strong>
+      <button type="button" id="appKnopf">App installieren</button>
+      <ol class="hinweis app-schritte" id="appText" hidden></ol>
+    </div>
+  </div>
+
   <div class="msg err" id="fehler" role="alert" hidden></div>
   <p class="hinweis" id="laden">Stand wird geladen …</p>
 
@@ -238,8 +252,8 @@
       </div>
     </div>
 
-    <h2>Einzelwertung</h2>
-    <div class="card">
+    <h2 id="rangTitel">Einzelwertung</h2>
+    <div class="card" id="rangCard">
       <table>
         <thead><tr><th></th><th>Name</th><th class="z">Top</th><th class="z">Zone</th><th class="z">Bier</th><th class="z">Lieg.</th><th class="z">Punkte</th></tr></thead>
         <tbody id="rang"></tbody>
@@ -247,16 +261,6 @@
       <p class="hinweis" id="rangLeer" hidden>Noch niemand eingetragen.</p>
     </div>
     <p class="hinweis" id="aktual"></p>
-
-    <!-- Hinweis zum Installieren; verschwindet, wenn die Seite schon als App laeuft -->
-    <div class="card app-box" id="appBox" style="margin-top:22px;" hidden>
-      <img src="img/3mk/icon-192.png" alt="">
-      <div>
-        <strong>Als App aufs Handy</strong>
-        <span class="hinweis" id="appText"></span>
-        <button type="button" id="appKnopf" hidden>Installieren</button>
-      </div>
-    </div>
   </div>
 </main>
 
@@ -298,6 +302,17 @@ function punkte(m) {
 // ---------- Anzeige ----------
 function zeigeTeams() {
   const box = $('teams'); box.textContent = '';
+  if (!stand.ergebnis) {
+    // Ergebnis noch nicht oeffentlich: nur zeigen, wie viele je Mannschaft dabei sind
+    box.append(el('p', 'geheim', 'Der Stand ist noch geheim – das Ergebnis wird später bekanntgegeben. Deine eigenen Punkte siehst Du unten.'));
+    stand.teams.forEach(t => {
+      const d = el('div', 'team');
+      d.append(el('div', 'team-platz', '–'), el('div', 'team-name t-' + t.name, t.name), el('div', 'team-punkte', '?'),
+        el('div', 'team-detail', t.teilnehmer + ' eingetragen'));
+      box.append(d);
+    });
+    return;
+  }
   const teams = stand.teams.slice().sort((a, b) => b.punkte - a.punkte);
   const max = Math.max(1, ...teams.map(t => t.punkte));
   teams.forEach((t, i) => {
@@ -313,6 +328,8 @@ function zeigeTeams() {
 
 function zeigeRang() {
   const tb = $('rang'); tb.textContent = '';
+  $('rangTitel').hidden = $('rangCard').hidden = !stand.ergebnis;
+  if (!stand.ergebnis) return;
   // eigene Zeile sofort mit den lokalen Werten zeigen, auch wenn noch nicht gespeichert
   const liste = stand.teilnehmer.map(t => {
     if (ich && mein && t.id === ich.id) {
@@ -334,7 +351,7 @@ function zeigeRang() {
 }
 
 function zeigeMein() {
-  const eintrag = ich ? stand.teilnehmer.find(t => t.id === ich.id) : null;
+  const eintrag = ich ? stand.ich : null;
   $('zu').hidden = stand.offen;
   $('anmelden').hidden = !!eintrag || !stand.offen;
   $('mein').hidden = !eintrag;
@@ -364,13 +381,13 @@ function zeigeAlles() {
   $('regeln').textContent = r.boulder + ' Boulder · geklettert ' + r.top + ' Punkte · nur Zone ' + r.zone + ' Punkte · jedes Bier 1 Punkt · jede Liegestütze 1 Punkt';
   $('regeln').hidden = false;
   zeigeTeams(); zeigeMein(); zeigeRang();
-  $('aktual').textContent = 'Stand von ' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr – aktualisiert sich von selbst.';
+  $('aktual').textContent = (stand.ergebnis ? 'Stand von ' : 'Abgerufen um ') + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr – aktualisiert sich von selbst.';
 }
 
 // Stand vom Server uebernehmen. Eigene Eingaben, die noch nicht gespeichert sind, bleiben stehen.
 function uebernimm(neu, eigeneVomServer) {
   stand = neu;
-  const eintrag = ich ? stand.teilnehmer.find(t => t.id === ich.id) : null;
+  const eintrag = ich ? stand.ich : null;
   if (ich && !eintrag) { merkeIch(null); mein = null; }          // vom Vorstand geloescht
   if (eintrag && (!mein || (eigeneVomServer && !offenSpeichern))) {
     mein = { boulder: eintrag.boulder.split(''), bier: eintrag.bier, liege: eintrag.liege };
@@ -497,7 +514,8 @@ $('austragen').addEventListener('click', async () => {
 let gebaut = false;
 async function laden() {
   try {
-    const r = await post({ action: 'dmkStand' });
+    const wer = ich;                                   // eigener Eintrag kommt als r.ich mit
+    const r = await post(wer ? { action: 'dmkStand', id: wer.id, key: wer.key } : { action: 'dmkStand' });
     $('laden').hidden = true;
     if (!r || !r.ok) throw new Error((r && r.error) || 'Der Stand konnte nicht geladen werden.');
     if (!r.aktiv) {
@@ -505,6 +523,7 @@ async function laden() {
       fehler('Der Live-Stand zum 3-mit-Kraut-Finale ist gerade nicht freigeschaltet.');
       return;
     }
+    if (wer !== ich) return;                           // inzwischen an-/abgemeldet: diese Antwort passt nicht mehr
     stand = r;
     if (!gebaut) { baueFormular(); gebaut = true; }
     fehler('');
@@ -522,18 +541,26 @@ async function laden() {
   if (alsApp) return;
   const ua = navigator.userAgent;
   const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  $('appText').textContent = ios
-    ? 'In Safari unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.'
-    : 'Im Browser-Menü (⋮) „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.';
+  // Apps wie WhatsApp oder Instagram oeffnen Links in einem eigenen Fenster – dort geht Installieren nicht
+  const fremd = /FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)/.test(ua) || (ios && !/Safari/.test(ua));
+  const schritte = fremd
+    ? ['Tippe oben oder unten auf das Menü (⋯ oder ⋮).', 'Wähle „Im Browser öffnen“ bzw. „In Safari öffnen“.', 'Dort noch einmal auf „App installieren“ tippen.']
+    : ios
+      ? ['Tippe unten in Safari auf „Teilen“ (Quadrat mit Pfeil nach oben).', 'Wähle „Zum Home-Bildschirm“.', 'Tippe oben rechts auf „Hinzufügen“.']
+      : ['Tippe oben rechts auf das Browser-Menü (⋮).', 'Wähle „App installieren“ oder „Zum Startbildschirm hinzufügen“.', 'Bestätige mit „Installieren“.'];
+  schritte.forEach(t => $('appText').append(el('li', '', t)));
   $('appBox').hidden = false;
-  // Android/Chrome bietet das Installieren direkt an
+  // Android/Chrome: der Browser bietet das Installieren direkt an; iPhone erlaubt das Webseiten nicht
   let angebot = null;
-  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); angebot = e; $('appKnopf').hidden = false; });
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); angebot = e; });
   $('appKnopf').addEventListener('click', async () => {
-    if (!angebot) return;
-    angebot.prompt();
-    try { await angebot.userChoice; } catch (e) {}
-    angebot = null; $('appKnopf').hidden = true;
+    if (angebot) {
+      const a = angebot; angebot = null;
+      a.prompt();
+      try { await a.userChoice; } catch (e) {}
+      return;
+    }
+    $('appText').hidden = false;                       // kein direktes Angebot: Schritte zeigen
   });
   window.addEventListener('appinstalled', () => { $('appBox').hidden = true; });
 })();
