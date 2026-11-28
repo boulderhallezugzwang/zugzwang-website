@@ -5213,7 +5213,7 @@ function sbAlle() { sbErzeuge(false); }
 // meldet er sich mit Mannschaft, Name und Passwort an – das Passwort ist der Schutz.
 // In der Tabelle „3mK“ kann der Vorstand jederzeit Zeilen korrigieren oder loeschen.
 var DMK_TAB = '3mK';
-var DMK_KOPF = ['ID', 'Mannschaft', 'Name', 'Boulder', 'Bier', 'Liegestütze', 'Punkte', 'Tops', 'Zonen', 'Geändert', 'Schlüssel', 'Passwort', 'Abgegeben'];
+var DMK_KOPF = ['ID', 'Mannschaft', 'Name', 'Boulder', 'Bier', 'Liegestütze', 'Punkte', 'Tops', 'Zonen', 'Geändert', 'Abgegeben', 'Schlüssel', 'Passwort'];   // die langen Schluessel stehen ganz rechts
 var DMK_TEAMS = ['Zugzwang', 'FightClub', 'Glashaus'];
 var DMK_BOULDER = 30;        // geschraubte Boulder
 var DMK_MAX_TEAM = 10;       // Finalisten je Mannschaft – wer darueber liegt, wird trotzdem eingetragen, der Vorstand bekommt eine Mail
@@ -5250,7 +5250,16 @@ function dmkLeer() { return new Array(DMK_BOULDER + 1).join('.'); }
 // Tabellenblatt; ergaenzt fehlende Kopfspalten (Blatt aus einer aelteren Fassung)
 function dmkTab() {
   var sheet = mdTab(DMK_TAB, DMK_KOPF);
-  if (sheet.getLastColumn() < DMK_KOPF.length) sheet.getRange(1, 1, 1, DMK_KOPF.length).setValues([DMK_KOPF]);
+  var breite = Math.max(sheet.getLastColumn(), DMK_KOPF.length);
+  var kopf = sheet.getRange(1, 1, 1, breite).getValues()[0].map(function(x) { return String(x || '').trim(); });
+  if (kopf.slice(0, DMK_KOPF.length).join('|') === DMK_KOPF.join('|')) return sheet;
+  // Blatt aus einer aelteren Fassung (andere Reihenfolge oder fehlende Spalten): Spalten nach Ueberschrift umsortieren.
+  // Mehrfaches Ausfuehren schadet nicht – das Ergebnis haengt nur von den Ueberschriften ab.
+  var von = DMK_KOPF.map(function(name) { return kopf.indexOf(name); });
+  var letzte = sheet.getLastRow();
+  var daten = letzte >= 2 ? sheet.getRange(2, 1, letzte - 1, breite).getValues() : [];
+  var neu = [DMK_KOPF.slice()].concat(daten.map(function(z) { return von.map(function(i) { return i >= 0 ? z[i] : ''; }); }));
+  sheet.getRange(1, 1, neu.length, DMK_KOPF.length).setValues(neu);
   return sheet;
 }
 
@@ -5259,7 +5268,7 @@ function dmkZeilen() {
     var b = String(r[3] || '');
     if (!new RegExp('^[.ZT]{' + DMK_BOULDER + '}$').test(b)) b = (b.replace(/[^.ZT]/g, '.') + dmkLeer()).slice(0, DMK_BOULDER);
     return { zeile: n + 2, id: String(r[0] || ''), team: String(r[1] || ''), name: String(r[2] || ''), boulder: b,
-             bier: dmkZahl(r[4], 100000) || 0, liege: dmkZahl(r[5], 100000) || 0, schluessel: String(r[10] || ''), passwort: String(r[11] || ''), abgegeben: !!String(r[12] || '').trim() };
+             bier: dmkZahl(r[4], 100000) || 0, liege: dmkZahl(r[5], 100000) || 0, abgegeben: !!String(r[10] || '').trim(), schluessel: String(r[11] || ''), passwort: String(r[12] || '') };
   }).filter(function(t) { return t.id && DMK_TEAMS.indexOf(t.team) >= 0; });
 }
 
@@ -5337,7 +5346,7 @@ function dmkAnmelden(d) {
     if (alle.length >= DMK_MAX_TEAM_HART) return { error: team + ' hat schon ' + alle.length + ' Einträge. Bitte sag dem Vorstand Bescheid.' };
     var id = Utilities.getUuid().replace(/-/g, '').slice(0, 10);
     var key = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
-    dmkTab().appendRow([id, team, name, dmkLeer(), 0, 0, 0, 0, 0, new Date(), mdHash(key), pwMake(d.passwort)]);
+    dmkTab().appendRow([id, team, name, dmkLeer(), 0, 0, 0, 0, 0, new Date(), '', mdHash(key), pwMake(d.passwort)]);
     dmkCacheLeeren();
     var out = { ok: true, id: id, key: key };
     if (alle.length >= DMK_MAX_TEAM) {
@@ -5387,7 +5396,7 @@ function dmkEinloggen(d) {
     // Hoechstens die letzten DMK_MAX_GERAETE Schluessel bleiben gueltig.
     var schluessel = t.schluessel.split(' ').filter(function(x) { return x; });
     schluessel.push(mdHash(key));
-    dmkTab().getRange(t.zeile, 11).setValue(schluessel.slice(-DMK_MAX_GERAETE).join(' '));
+    dmkTab().getRange(t.zeile, 12).setValue(schluessel.slice(-DMK_MAX_GERAETE).join(' '));
     cache.put(ck, '0', 3600);
     return { ok: true, id: t.id, key: key, stand: dmkStand({ id: t.id, key: key }) };
   } finally { lock.releaseLock(); }
@@ -5422,7 +5431,7 @@ function dmkSpeichern(d, abgeben) {
     var w = dmkWertung(boulder, bier, liege);
     var jetzt = new Date();
     dmkTab().getRange(t.zeile, 4, 1, 7).setValues([[boulder, bier, liege, w.punkte, w.tops, w.zonen, jetzt]]);
-    if (abgeben) dmkTab().getRange(t.zeile, 13).setValue(jetzt);
+    if (abgeben) dmkTab().getRange(t.zeile, 11).setValue(jetzt);
     dmkCacheLeeren();
     return { ok: true, punkte: w.punkte, stand: dmkStand(d) };
   } finally { lock.releaseLock(); }
