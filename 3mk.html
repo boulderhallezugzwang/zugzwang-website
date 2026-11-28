@@ -108,9 +108,7 @@
   td.best { font-weight: 700; color: var(--yellow-light); }
   tr.summe td { border-top: 2px solid var(--dark-border); color: var(--cream); font-weight: 600; }
   #stat td.z { font-size: 16px; }
-  td.platz { color: var(--text-dim); width: 26px; }
   .punkt { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
-  tr.ich td { background: rgba(212,160,32,0.10); }
   .klein { display: block; font-size: 12px; color: var(--text-dim); }
 
   /* Eintragen */
@@ -268,14 +266,6 @@
       <div class="msg ok" id="gesendet" hidden style="margin:16px 0 0;"></div>
     </div>
 
-    <h2 id="rangTitel">Einzelwertung</h2>
-    <div class="card" id="rangCard">
-      <table>
-        <thead><tr><th></th><th>Name</th><th class="z">Top</th><th class="z">Zone</th><th class="z">Bier</th><th class="z">Lieg.</th><th class="z">Punkte</th></tr></thead>
-        <tbody id="rang"></tbody>
-      </table>
-      <p class="hinweis" id="rangLeer" hidden>Noch niemand eingetragen.</p>
-    </div>
     <p class="hinweis" id="aktual"></p>
   </div>
 </main>
@@ -362,30 +352,6 @@ function zeigeStatistik() {
   tb.append(tr);
 }
 
-function zeigeRang() {
-  const tb = $('rang'); tb.textContent = '';
-  $('rangTitel').hidden = $('rangCard').hidden = !stand.ergebnis;
-  if (!stand.ergebnis) return;
-  // eigene Zeile sofort mit den lokalen Werten zeigen, auch wenn noch nicht gespeichert
-  const liste = stand.teilnehmer.map(t => {
-    if (ich && mein && t.id === ich.id) {
-      return Object.assign({}, t, { bier: mein.bier, liege: mein.liege, punkte: punkte(mein),
-        tops: mein.boulder.filter(b => b === 'T').length, zonen: mein.boulder.filter(b => b === 'Z').length });
-    }
-    return t;
-  }).sort((a, b) => b.punkte - a.punkte || a.name.localeCompare(b.name, 'de'));
-  let platz = 0;
-  liste.forEach((t, i) => {
-    if (i === 0 || liste[i - 1].punkte !== t.punkte) platz = i + 1;
-    const tr = el('tr', ich && t.id === ich.id ? 'ich' : '');
-    const name = el('td', 'name'); const p = el('span', 'punkt b-' + t.team); name.append(p, document.createTextNode(t.name + (t.abgegeben ? ' ✓' : '')), el('span', 'klein', t.team + (t.abgegeben ? ' · gesendet' : '')));
-    tr.append(el('td', 'platz', platz + '.'), name, el('td', 'z', String(t.tops)), el('td', 'z', String(t.zonen)),
-      el('td', 'z', String(t.bier)), el('td', 'z', String(t.liege)), el('td', 'z pkt', String(t.punkte)));
-    tb.append(tr);
-  });
-  $('rangLeer').hidden = liste.length > 0;
-}
-
 function zeigeMein() {
   const eintrag = ich ? stand.ich : null;
   $('zu').hidden = stand.offen;
@@ -422,7 +388,7 @@ function zeigeAlles() {
   const r = stand.regeln;
   $('regeln').textContent = r.boulder + ' Boulder · geklettert ' + r.top + ' Punkte · nur Zone ' + r.zone + ' Punkte · jedes Bier 1 Punkt · jede Liegestütze 1 Punkt';
   $('regeln').hidden = false;
-  zeigeTeams(); zeigeStatistik(); zeigeMein(); zeigeRang();
+  zeigeTeams(); zeigeStatistik(); zeigeMein();
   $('aktual').textContent = (stand.ergebnis ? 'Stand von ' : 'Abgerufen um ') + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr – aktualisiert sich von selbst.';
 }
 
@@ -479,7 +445,7 @@ function setzeStatus(text, istFehler) { $('status').textContent = text; $('statu
 
 function geaendert() {
   offenSpeichern = true;
-  zeigeMein(); zeigeRang();
+  zeigeMein();
   setzeStatus('Wird gespeichert …');
   clearTimeout(timer);
   timer = setTimeout(speichern, 900);

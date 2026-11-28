@@ -5319,7 +5319,7 @@ function dmkStand(wer) {
   var out = { ok: true, aktiv: true, offen: getConfigValue('dreimk_eintragen') !== 'nein', ergebnis: oeffentlich,
     regeln: { boulder: DMK_BOULDER, top: DMK_P_TOP, zone: DMK_P_ZONE, maxTeam: DMK_MAX_TEAM, maxBier: DMK_MAX_BIER, maxLiege: DMK_MAX_LIEGE },
     teams: oeffentlich ? voll.teams : voll.teams.map(function(t) { return { name: t.name, teilnehmer: t.teilnehmer, abgegeben: t.abgegeben }; }),
-    teilnehmer: oeffentlich ? voll.teilnehmer : [], ich: null };
+    ich: null };   // keine Einzelwertung nach aussen (Detlef, 28.11.2026) – nur Mannschaften und der eigene Eintrag
   var eigener = wer && wer.id ? dmkEigene(wer) : null;
   if (eigener) {
     var w = dmkWertung(eigener.boulder, eigener.bier, eigener.liege);
