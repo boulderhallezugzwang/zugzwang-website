@@ -2,9 +2,18 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>3 mit Kraut – Finale — Boulderverein Zugzwang e.V.</title>
+<!-- Installierbar als App (Zum Home-Bildschirm) -->
+<link rel="manifest" href="3mk.webmanifest">
+<meta name="theme-color" content="#141414">
+<link rel="icon" type="image/png" sizes="192x192" href="img/3mk/icon-192.png">
+<link rel="apple-touch-icon" href="img/3mk/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="3mK">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -41,7 +50,12 @@
     background: rgba(20,20,20,0.92);
     border-bottom: 1px solid var(--dark-border);
     text-align: center; padding: 12px 24px;
+    padding-top: calc(12px + env(safe-area-inset-top));
   }
+  .app-box { display: flex; gap: 12px; align-items: center; }
+  .app-box img { width: 48px; height: 48px; border-radius: 10px; flex-shrink: 0; }
+  .app-box strong { color: var(--cream); display: block; }
+  .app-box button { margin-top: 8px; min-height: 40px; font-size: 16px; }
   .nav-logo {
     font-family: 'Barlow Condensed', sans-serif;
     font-weight: 800; font-size: 22px;
@@ -233,6 +247,16 @@
       <p class="hinweis" id="rangLeer" hidden>Noch niemand eingetragen.</p>
     </div>
     <p class="hinweis" id="aktual"></p>
+
+    <!-- Hinweis zum Installieren; verschwindet, wenn die Seite schon als App laeuft -->
+    <div class="card app-box" id="appBox" style="margin-top:22px;" hidden>
+      <img src="img/3mk/icon-192.png" alt="">
+      <div>
+        <strong>Als App aufs Handy</strong>
+        <span class="hinweis" id="appText"></span>
+        <button type="button" id="appKnopf" hidden>Installieren</button>
+      </div>
+    </div>
   </div>
 </main>
 
@@ -491,6 +515,28 @@ async function laden() {
     if (!stand) fehler(netzText(e));
   }
 }
+
+// ---------- Als App installieren ----------
+(function() {
+  const alsApp = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  if (alsApp) return;
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  $('appText').textContent = ios
+    ? 'In Safari unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.'
+    : 'Im Browser-Menü (⋮) „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.';
+  $('appBox').hidden = false;
+  // Android/Chrome bietet das Installieren direkt an
+  let angebot = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); angebot = e; $('appKnopf').hidden = false; });
+  $('appKnopf').addEventListener('click', async () => {
+    if (!angebot) return;
+    angebot.prompt();
+    try { await angebot.userChoice; } catch (e) {}
+    angebot = null; $('appKnopf').hidden = true;
+  });
+  window.addEventListener('appinstalled', () => { $('appBox').hidden = true; });
+})();
 
 ich = ladeIch();
 laden();

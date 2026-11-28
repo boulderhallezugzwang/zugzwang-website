@@ -1,0 +1,18 @@
+{
+  "id": "/3mk.html",
+  "name": "3 mit Kraut – Finale",
+  "short_name": "3mK",
+  "description": "Live-Wertung zum Finale von 3 mit Kraut: Mannschaften, Einzelwertung und eigene Ergebnisse.",
+  "lang": "de",
+  "start_url": "/3mk.html",
+  "scope": "/3mk.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#141414",
+  "theme_color": "#141414",
+  "icons": [
+    { "src": "img/3mk/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "img/3mk/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "img/3mk/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
