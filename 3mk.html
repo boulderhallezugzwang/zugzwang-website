@@ -195,7 +195,7 @@
 
     <h2 id="meinTitel">Mitmachen</h2>
 
-    <div class="msg ok" id="zu" hidden>Das Eintragen ist geschlossen – der Stand ist endgültig.</div>
+    <div class="msg ok" id="zu" hidden></div>
 
     <!-- noch nicht eingetragen -->
     <div class="card" id="anmelden" hidden>
@@ -355,6 +355,7 @@ function zeigeStatistik() {
 function zeigeMein() {
   const eintrag = ich ? stand.ich : null;
   $('zu').hidden = stand.offen;
+  $('zu').textContent = stand.ergebnis ? 'Das Ergebnis ist veröffentlicht – Eintragen ist nicht mehr möglich.' : 'Das Eintragen ist geschlossen – der Stand ist endgültig.';
   $('anmelden').hidden = !!eintrag || !stand.offen;
   $('mein').hidden = !eintrag;
   $('meinTitel').textContent = eintrag ? 'Meine Ergebnisse' : 'Mitmachen';

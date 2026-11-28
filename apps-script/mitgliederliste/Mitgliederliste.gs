@@ -5206,7 +5206,7 @@ function sbAlle() { sbErzeuge(false); }
 // ══════════════════════════════════════════════════════════════════════
 // Zuschaltbar ueber die Config: dreimk_aktiv = ja zeigt Abschnitt und Seite,
 // dreimk_eintragen = nein sperrt das Eintragen (Stand bleibt sichtbar),
-// dreimk_ergebnis = ja macht Mannschafts- und Einzelwertung fuer alle sichtbar –
+// dreimk_ergebnis = ja macht die Mannschaftswertung fuer alle sichtbar und sperrt zugleich das Eintragen –
 // sonst sieht jeder nur seine eigenen Ergebnisse (Stand bleibt bis zur Bekanntgabe geheim).
 // Wer sich eintraegt, waehlt ein Passwort (zweimal eingeben, keine E-Mail) und bekommt
 // einen Schluessel, damit er auf dem Geraet angemeldet bleibt. Auf jedem weiteren Geraet
@@ -5316,7 +5316,8 @@ function dmkStand(wer) {
   var voll = dmkStandVoll();
   // Schalter nie aus dem Cache: Sperren und Veroeffentlichen sollen sofort wirken
   var oeffentlich = getConfigValue('dreimk_ergebnis') === 'ja';
-  var out = { ok: true, aktiv: true, offen: getConfigValue('dreimk_eintragen') !== 'nein', ergebnis: oeffentlich,
+  // Mit veroeffentlichtem Ergebnis ist das Eintragen zu; nimmt der Vorstand die Veroeffentlichung zurueck, geht es wieder.
+  var out = { ok: true, aktiv: true, offen: !oeffentlich && getConfigValue('dreimk_eintragen') !== 'nein', ergebnis: oeffentlich,
     regeln: { boulder: DMK_BOULDER, top: DMK_P_TOP, zone: DMK_P_ZONE, maxTeam: DMK_MAX_TEAM, maxBier: DMK_MAX_BIER, maxLiege: DMK_MAX_LIEGE },
     teams: oeffentlich ? voll.teams : voll.teams.map(function(t) { return { name: t.name, teilnehmer: t.teilnehmer, abgegeben: t.abgegeben }; }),
     ich: null };   // keine Einzelwertung nach aussen (Detlef, 28.11.2026) – nur Mannschaften und der eigene Eintrag
@@ -5330,6 +5331,7 @@ function dmkStand(wer) {
 
 function dmkOffenFehler() {
   if (!dmkAktiv()) return 'Der Wettkampf ist gerade nicht freigeschaltet.';
+  if (getConfigValue('dreimk_ergebnis') === 'ja') return 'Das Ergebnis ist veröffentlicht – Eintragen und Ändern sind nicht mehr möglich.';
   if (getConfigValue('dreimk_eintragen') === 'nein') return 'Das Eintragen ist geschlossen – der Stand ist endgültig.';
   return '';
 }
