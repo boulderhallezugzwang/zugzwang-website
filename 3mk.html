@@ -182,9 +182,10 @@
     <div>
       <strong>3mK als App aufs Handy</strong>
       <button type="button" id="appKnopf">App installieren</button>
-      <ol class="hinweis app-schritte" id="appText" hidden></ol>
+      <ol class="hinweis app-schritte" id="appText"></ol>
     </div>
   </div>
+  <p class="hinweis" id="ohneApp" hidden>Klappt das Installieren nicht? <button type="button" class="link" id="ohneAppKnopf">Ohne App im Browser weitermachen</button></p>
 
   <div class="msg err" id="fehler" role="alert" hidden></div>
   <p class="hinweis" id="laden">Stand wird geladen …</p>
@@ -536,8 +537,13 @@ async function laden() {
 }
 
 // ---------- Als App installieren ----------
+// 3mK gibt es nur als App: Im Browser zeigt die Seite nur den Installieren-Kasten.
+// Notausgang fuer Geraete, auf denen das Installieren nicht geht: „Ohne App im Browser weitermachen“.
+const alsApp = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let imBrowserErlaubt = false;
+try { imBrowserErlaubt = sessionStorage.getItem('zz_3mk_browser') === '1'; } catch (e) {}
+const nurInstall = () => !alsApp && !imBrowserErlaubt;
 (function() {
-  const alsApp = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   if (alsApp) return;
   const ua = navigator.userAgent;
   const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -560,15 +566,26 @@ async function laden() {
       try { await a.userChoice; } catch (e) {}
       return;
     }
-    $('appText').hidden = false;                       // kein direktes Angebot: Schritte zeigen
+    $('appText').scrollIntoView({ behavior: 'smooth', block: 'center' });   // kein direktes Angebot (iPhone): Schritte stehen darunter
   });
   window.addEventListener('appinstalled', () => { $('appBox').hidden = true; });
 })();
 
 ich = ladeIch();
-laden();
-setInterval(() => { if (!document.hidden && !speichertGerade) laden(); }, NEU_LADEN_MS);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) laden(); });
+if (nurInstall()) {
+  $('laden').hidden = true;
+  $('ohneApp').hidden = false;
+} else {
+  laden();
+}
+$('ohneAppKnopf').addEventListener('click', () => {
+  imBrowserErlaubt = true;
+  try { sessionStorage.setItem('zz_3mk_browser', '1'); } catch (e) {}
+  $('ohneApp').hidden = true; $('laden').hidden = false;
+  laden();
+});
+setInterval(() => { if (!nurInstall() && !document.hidden && !speichertGerade) laden(); }, NEU_LADEN_MS);
+document.addEventListener('visibilitychange', () => { if (!nurInstall() && !document.hidden) laden(); });
 // Offene Eingaben beim Verlassen der Seite noch abschicken
 window.addEventListener('pagehide', () => {
   if (ich && mein && offenSpeichern && navigator.sendBeacon) {
