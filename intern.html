@@ -1330,9 +1330,21 @@ function setNewPassword() {
     });
 }
 
+// Neueste Mitglieder zuerst: nach Eintrittsdatum absteigend; bei gleichem Datum
+// (oder ohne Datum) zaehlt die Reihenfolge im Tabellenblatt, letzte Zeile zuerst.
+function eintrittZahl(m) {
+  var p = String(m.eintritt || '').match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  return p ? parseInt(p[3], 10) * 10000 + parseInt(p[2], 10) * 100 + parseInt(p[1], 10) : 0;
+}
+function neuesteZuerst(members) {
+  return members.map(function(m, i) { return { m: m, i: i, z: eintrittZahl(m) }; })
+    .sort(function(a, b) { return (b.z - a.z) || (b.i - a.i); })
+    .map(function(x) { return x.m; });
+}
+
 function enterApp(data) {
   currentUser = data.user;
-  allMembers = (data.members || []).reverse();
+  allMembers = neuesteZuerst(data.members || []);
   // Session in localStorage speichern (1h gültig)
   if (sessionCredentials) {
     localStorage.setItem('zz_session', JSON.stringify({
