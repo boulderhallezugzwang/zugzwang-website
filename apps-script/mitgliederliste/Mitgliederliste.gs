@@ -5102,7 +5102,9 @@ function sbBriefe() {
           '2. ' + du('Ihr bekommt', 'Du bekommst') + ' eine Bestätigung per E-Mail. Über den Link darin ' + du('könnt ihr euch', 'kannst Du Dich') + ' bis ' + frist + ' Tage vor dem Dienst wieder austragen. Drei Tage vor dem Dienst erinnern wir ' + du('euch', 'Dich') + '.',
           '3. Sind bei einem Helferdienst alle Plätze belegt, ' + du('kommt ihr auf die Warteliste und rückt', 'kommst Du auf die Warteliste und rückst') + ' automatisch nach, wenn ein Platz frei wird.',
           '4. Am Tag des Dienstes ' + du('quittiert ihr', 'quittierst Du') + ' ihn am iPad in der Halle: Namen antippen, unterschreiben, fertig. **Nur quittierte Dienste zählen.**',
-          'Die Regelung gilt ab dem Kalenderjahr ' + ueb.startJahr + '.'] }
+          'Die Regelung gilt ab dem Kalenderjahr ' + ueb.startJahr + '.'] },
+        { titel: 'Hallendienste ab 2027', text: [
+          'Hallendienste werden ab 2027 nicht mehr entlohnt. Sie sind Teil der Helferdienste und zählen damit als Arbeitsdienst.'] }
       ]).concat(fall.stand === 'befreit' ? [] : [
         { titel: 'Zusätzlichen Beitrag statt Arbeitsdienst wählen', text: [
           (fall.stand === 'gewaehlt'
@@ -5110,10 +5112,12 @@ function sbBriefe() {
             : 'Wer keinen Arbeitsdienst leisten kann oder möchte, kann den zusätzlichen Beitrag von ' + fall.betragText + ' pro Jahr direkt selbst wählen – und die Wahl jederzeit wieder zurücknehmen') +
           ': auf ' + SB_SEITE_DATEN + ' im Abschnitt „Arbeitsdienst“. Der Beitrag wird dann jährlich per Lastschrift eingezogen.'] }
       ]).concat([
-        { titel: du('Eure', 'Deine') + ' Daten bei uns', text: ['Diese Angaben haben wir zu ' + du('eurer Mitgliedschaft gespeichert. Bitte prüft', 'Deiner Mitgliedschaft gespeichert. Bitte prüfe') + ', ob alles stimmt:'], daten: daten },
+        { titel: du('Eure', 'Deine') + ' Daten bei uns', text: ['Diese Angaben haben wir zu ' + du('eurer Mitgliedschaft gespeichert. Bitte prüft', 'Deiner Mitgliedschaft gespeichert. Bitte prüfe') + ', ob alles stimmt. Auch die Art der Mitgliedschaft kann sich geändert haben – zum Beispiel, wenn jemand nicht mehr studiert oder Familienmitglieder nicht mehr ermäßigt sind:'], daten: daten },
         { titel: 'Daten selbst ändern', text: [
           'Stimmt etwas nicht mehr, ' + du('könnt ihr', 'kannst Du') + ' es selbst ändern: ' + SB_SEITE_DATEN + '. Zur Anmeldung ' + du('gebt ihr', 'gibst Du') + ' Name, Geburtsdatum, Mobilnummer und die letzten vier Stellen der IBAN so an, wie sie oben stehen. Wir schicken dann einen Link an die hinterlegte E-Mail-Adresse.',
-          'Ist die E-Mail-Adresse oben falsch oder fehlt sie, ' + du('schreibt', 'schreibe') + ' uns bitte kurz: ' + VEREIN_EMAIL_FALLBACK] }
+          'Ist die E-Mail-Adresse oben falsch oder fehlt sie, ' + du('schreibt', 'schreibe') + ' uns bitte kurz: ' + VEREIN_EMAIL_FALLBACK] },
+        { titel: 'Gäste in der Halle', text: [
+          'Wer Gäste mit in die Halle bringt, ist für sie verantwortlich und sorgt dafür, dass der Eintritt bezahlt wird. In den letzten Wochen haben wir mehrere Gäste angetroffen, die nicht gezahlt hatten. Wir werden deshalb künftig häufiger kontrollieren.'] }
       ])
     });
   }
