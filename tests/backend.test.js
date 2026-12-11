@@ -771,6 +771,8 @@ lauf(); pr.SB_LAUF=JSON.stringify({docId:'gibtsnicht',url:'x',naechster:2,gesamt
 ok(docs.length===3&&docs[2].briefe===1&&JSON.parse(pr.SB_LAUF).docId==='d3','Serienbrief alle: geloeschtes Dokument -> neuer Anfang');
 vm.runInContext('sbNeuBeginnen()',sc);
 ok(!pr.SB_LAUF,'Serienbrief alle: sbNeuBeginnen verwirft den Stand');
+vm.runInContext('SB_LAUF_MS=600000;SB_BLOCK=2',sc); const vorDocs=docs.length, vorOffen=offen; lauf();
+ok(docs.length===vorDocs+1&&docs[docs.length-1].briefe===5&&offen===vorOffen+2&&!pr.SB_LAUF,'Serienbrief alle: speichert in Bloecken (2+2+1) und oeffnet dazwischen neu');
 }
 }
 

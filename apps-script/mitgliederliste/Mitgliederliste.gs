@@ -5190,7 +5190,7 @@ function sbDokument(briefe, titel, lauf) {
   };
   var start = lauf ? (lauf.ab || 0) : 0, n = start;
   for (; n < briefe.length; n++) {
-    if (lauf && n > start && Date.now() >= lauf.bis) break;    // mindestens ein Brief je Lauf
+    if (lauf && n > start && (Date.now() >= lauf.bis || (lauf.max && n - start >= lauf.max))) break;   // mindestens ein Brief je Aufruf
     schreibe(briefe[n], n);
   }
   if (neu && body.getNumChildren() > 1 && body.getChild(0).getType() === DocumentApp.ElementType.PARAGRAPH && !body.getChild(0).asParagraph().getText()) {
@@ -5204,6 +5204,7 @@ function sbDokument(briefe, titel, lauf) {
 // auswaehlen und ausfuehren; Link und Listen stehen im Ausfuehrungsprotokoll.
 var SB_LAUF_KEY = 'SB_LAUF';
 var SB_LAUF_MS = 4 * 60 * 1000;   // je Lauf hoechstens 4 Minuten schreiben (Grenze von Google: 6 Minuten)
+var SB_BLOCK = 5;                 // nach so vielen Briefen speichern und neu oeffnen – sonst „zu viele Änderungen vor dem Speichern“
 
 function sbHinweise(d) {
   if (d.ohneAnschrift.length) Logger.log('Ohne vollständige Anschrift – kein Brief: ' + d.ohneAnschrift.join(', '));
@@ -5230,17 +5231,21 @@ function sbErzeuge(nurProbe) {
     Logger.log('Die Zahl der Briefe hat sich seit dem letzten Lauf geändert (' + st.gesamt + ' → ' + d.briefe.length + ') – ich beginne ein neues Dokument. Das alte bitte löschen: ' + st.url);
     st = null;
   }
-  var r;
-  try {
-    r = sbDokument(d.briefe, titel, { docId: st ? st.docId : '', ab: st ? st.naechster : 0, bis: Date.now() + SB_LAUF_MS });
-  } catch (e2) {
-    if (!st) throw e2;
-    Logger.log('Das begonnene Dokument lässt sich nicht mehr öffnen (' + e2 + ') – ich beginne ein neues.');
-    props.deleteProperty(SB_LAUF_KEY);
-    r = sbDokument(d.briefe, titel, { docId: '', ab: 0, bis: Date.now() + SB_LAUF_MS });
-  }
+  var bis = Date.now() + SB_LAUF_MS, r, erster = true;
+  do {
+    try {
+      r = sbDokument(d.briefe, titel, { docId: st ? st.docId : '', ab: st ? st.naechster : 0, bis: bis, max: SB_BLOCK });
+    } catch (e2) {
+      if (!st || !erster) throw e2;
+      Logger.log('Das begonnene Dokument lässt sich nicht mehr öffnen (' + e2 + ') – ich beginne ein neues.');
+      props.deleteProperty(SB_LAUF_KEY);
+      r = sbDokument(d.briefe, titel, { docId: '', ab: 0, bis: bis, max: SB_BLOCK });
+    }
+    erster = false;
+    st = { docId: r.docId, url: r.url, naechster: r.naechster, gesamt: d.briefe.length };
+    props.setProperty(SB_LAUF_KEY, JSON.stringify(st));        // Stand nach jedem Block sichern
+  } while (r.naechster < d.briefe.length && Date.now() < bis);
   if (r.naechster < d.briefe.length) {
-    props.setProperty(SB_LAUF_KEY, JSON.stringify({ docId: r.docId, url: r.url, naechster: r.naechster, gesamt: d.briefe.length }));
     Logger.log('NOCH NICHT FERTIG: ' + r.naechster + ' von ' + d.briefe.length + ' Briefen geschrieben. Bitte sbAlle noch einmal starten – so oft, bis hier „FERTIG“ steht.');
     Logger.log('Dokument (noch unvollständig): ' + r.url);
     return r.url;
