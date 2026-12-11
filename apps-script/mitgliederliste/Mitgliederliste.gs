@@ -5130,11 +5130,16 @@ function sbBriefe() {
 }
 
 // Setzt die Briefe in ein neues Google-Dokument und gibt dessen Adresse zurueck.
-function sbDokument(briefe, titel) {
-  var doc = DocumentApp.create(titel);
+// lauf (optional): { docId, ab, bis } – setzt ein begonnenes Dokument ab Brief „ab“ fort und hoert auf,
+// sobald die Uhrzeit „bis“ (ms) erreicht ist. Google beendet ein Skript nach 6 Minuten.
+function sbDokument(briefe, titel, lauf) {
+  var neu = !(lauf && lauf.docId);
+  var doc = neu ? DocumentApp.create(titel) : DocumentApp.openById(lauf.docId);
   var body = doc.getBody();
-  body.setPageWidth(595.28).setPageHeight(841.89);            // A4
-  body.setMarginTop(36).setMarginBottom(42).setMarginLeft(71).setMarginRight(57);
+  if (neu) {
+    body.setPageWidth(595.28).setPageHeight(841.89);            // A4
+    body.setMarginTop(36).setMarginBottom(42).setMarginLeft(71).setMarginRight(57);
+  }
   var links = DocumentApp.HorizontalAlignment.LEFT;
   // **fett** und _kursiv_ (nur ganze Zeile) aus dem Text holen
   var absatz = function(roh, groesse, opt) {
@@ -5153,7 +5158,7 @@ function sbDokument(briefe, titel) {
     return p;
   };
   var datum = Utilities.formatDate(new Date(), 'Europe/Berlin', 'dd.MM.yyyy');
-  briefe.forEach(function(b, n) {
+  var schreibe = function(b, n) {
     if (n > 0) body.appendPageBreak();
     // Briefkopf; der Abstand danach schiebt die Anschrift ins Fenster (45 mm von oben)
     absatz('BOULDERVEREIN ZUGZWANG E.V.', 15, { fett: true, nach: 78 });   // nicht kuerzen: Absenderzeile beginnt so bei ca. 47 mm (Fenster 45–90 mm)
@@ -5182,29 +5187,74 @@ function sbDokument(briefe, titel) {
         }
       }
     });
-  });
-  if (body.getNumChildren() > 1 && body.getChild(0).getType() === DocumentApp.ElementType.PARAGRAPH && !body.getChild(0).asParagraph().getText()) {
+  };
+  var start = lauf ? (lauf.ab || 0) : 0, n = start;
+  for (; n < briefe.length; n++) {
+    if (lauf && n > start && Date.now() >= lauf.bis) break;    // mindestens ein Brief je Lauf
+    schreibe(briefe[n], n);
+  }
+  if (neu && body.getNumChildren() > 1 && body.getChild(0).getType() === DocumentApp.ElementType.PARAGRAPH && !body.getChild(0).asParagraph().getText()) {
     body.removeChild(body.getChild(0));                       // leerer Absatz, mit dem jedes neue Dokument beginnt
   }
   doc.saveAndClose();
-  return doc.getUrl();
+  return lauf ? { url: doc.getUrl(), docId: doc.getId(), naechster: n } : doc.getUrl();
 }
 
 // Kein Menue (Detlef, 27.11.2026: wird selten gebraucht): sbProbe / sbAlle im Skript-Editor
 // auswaehlen und ausfuehren; Link und Listen stehen im Ausfuehrungsprotokoll.
-function sbErzeuge(nurProbe) {
-  var d = sbBriefe();
-  if (!d.briefe.length) { Logger.log('Serienbrief: keine Mitglieder mit Jahreskarte und Anschrift gefunden.'); return; }
-  var briefe = nurProbe ? d.briefe.slice(0, 3) : d.briefe;
-  var url = sbDokument(briefe, 'Serienbrief Jahreskarte ' + Utilities.formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd HH:mm') + (nurProbe ? ' (Probe)' : ''));
-  Logger.log(briefe.length + ' Brief(e) erzeugt' + (nurProbe ? ' (Probe – insgesamt wären es ' + d.briefe.length + ')' : '') + ': ' + url);
+var SB_LAUF_KEY = 'SB_LAUF';
+var SB_LAUF_MS = 4 * 60 * 1000;   // je Lauf hoechstens 4 Minuten schreiben (Grenze von Google: 6 Minuten)
+
+function sbHinweise(d) {
   if (d.ohneAnschrift.length) Logger.log('Ohne vollständige Anschrift – kein Brief: ' + d.ohneAnschrift.join(', '));
   if (d.unter16.length) Logger.log('Unter 16 – Brief mit Hinweis „vom Arbeitsdienst befreit“: ' + d.unter16.join(', '));
   if (d.unklar.length) Logger.log('Familie nicht zuzuordnen – stehen in keinem Brief: ' + d.unklar.join(', '));
   Logger.log('Das Dokument enthält persönliche Daten – nach dem Versand löschen, nicht freigeben.');
-  return url;
 }
 
+function sbErzeuge(nurProbe) {
+  var d = sbBriefe();
+  if (!d.briefe.length) { Logger.log('Serienbrief: keine Mitglieder mit Jahreskarte und Anschrift gefunden.'); return; }
+  var titel = 'Serienbrief Jahreskarte ' + Utilities.formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd HH:mm');
+  if (nurProbe) {
+    var url = sbDokument(d.briefe.slice(0, 3), titel + ' (Probe)');
+    Logger.log('3 Brief(e) erzeugt (Probe – insgesamt wären es ' + d.briefe.length + '): ' + url);
+    sbHinweise(d);
+    return url;
+  }
+  // Alle Briefe: in mehreren Laeufen, weil ein Lauf nach 6 Minuten abgebrochen wird
+  var props = PropertiesService.getScriptProperties();
+  var st = null;
+  try { st = JSON.parse(props.getProperty(SB_LAUF_KEY) || 'null'); } catch (e) {}
+  if (st && st.gesamt !== d.briefe.length) {
+    Logger.log('Die Zahl der Briefe hat sich seit dem letzten Lauf geändert (' + st.gesamt + ' → ' + d.briefe.length + ') – ich beginne ein neues Dokument. Das alte bitte löschen: ' + st.url);
+    st = null;
+  }
+  var r;
+  try {
+    r = sbDokument(d.briefe, titel, { docId: st ? st.docId : '', ab: st ? st.naechster : 0, bis: Date.now() + SB_LAUF_MS });
+  } catch (e2) {
+    if (!st) throw e2;
+    Logger.log('Das begonnene Dokument lässt sich nicht mehr öffnen (' + e2 + ') – ich beginne ein neues.');
+    props.deleteProperty(SB_LAUF_KEY);
+    r = sbDokument(d.briefe, titel, { docId: '', ab: 0, bis: Date.now() + SB_LAUF_MS });
+  }
+  if (r.naechster < d.briefe.length) {
+    props.setProperty(SB_LAUF_KEY, JSON.stringify({ docId: r.docId, url: r.url, naechster: r.naechster, gesamt: d.briefe.length }));
+    Logger.log('NOCH NICHT FERTIG: ' + r.naechster + ' von ' + d.briefe.length + ' Briefen geschrieben. Bitte sbAlle noch einmal starten – so oft, bis hier „FERTIG“ steht.');
+    Logger.log('Dokument (noch unvollständig): ' + r.url);
+    return r.url;
+  }
+  props.deleteProperty(SB_LAUF_KEY);
+  Logger.log('FERTIG: alle ' + d.briefe.length + ' Briefe erzeugt: ' + r.url);
+  sbHinweise(d);
+  return r.url;
+}
+// Begonnenen Lauf verwerfen: der naechste sbAlle-Start beginnt ein neues Dokument
+function sbNeuBeginnen() {
+  PropertiesService.getScriptProperties().deleteProperty(SB_LAUF_KEY);
+  Logger.log('Der begonnene Lauf ist verworfen. sbAlle beginnt beim nächsten Start ein neues Dokument.');
+}
 function sbProbe() { sbErzeuge(true); }
 function sbAlle() { sbErzeuge(false); }
 

@@ -751,6 +751,27 @@ sc.DocumentApp={HorizontalAlignment:{LEFT:1,RIGHT:2},ElementType:{PARAGRAPH:'P'}
 const url=vm.runInContext('sbDokument',sc)(sb.briefe,'Test');
 ok(url==='https://docs.example/1'&&ops.filter(o=>o==='appendPageBreak').length===9&&ops.filter(o=>o==='appendTable').length===5&&ops.includes('appendParagraph:Familie Zeller')&&ops.includes('save'),'Serienbrief: Dokument mit Seitenumbruch zwischen den Briefen');
 if(process.env.SB_VORSCHAU) fs.writeFileSync(process.env.SB_VORSCHAU,JSON.stringify(sb.briefe));
+// Alle Briefe in mehreren Laeufen (Zeitgrenze): je Lauf hier genau ein Brief, am selben Dokument
+{
+const pr={}, logs=[], docs=[]; let offen=0;
+sc.PropertiesService={getScriptProperties(){return{getProperty(k){return pr[k]||null},setProperty(k,v){pr[k]=v},deleteProperty(k){delete pr[k]}}}};
+sc.Logger={log(x){logs.push(String(x))}};
+const mk=id=>({id,briefe:0,getBody(){const d=this;return new Proxy({},{get:(t2,n)=>n==='getNumChildren'?()=>2:n==='getChild'?()=>el():(...a)=>{if(n==='appendParagraph'&&a[0]==='BOULDERVEREIN ZUGZWANG E.V.')d.briefe++;return el();}})},saveAndClose(){},getUrl(){return 'https://docs.example/'+id},getId(){return id}});
+sc.DocumentApp.create=t=>{const d=mk('d'+(docs.length+1));docs.push(d);return d;};
+sc.DocumentApp.openById=id=>{offen++;const d=docs.find(x=>x.id===id);if(!d)throw new Error('weg');return d;};
+vm.runInContext('SB_LAUF_MS=-1',sc);
+const lauf=()=>vm.runInContext('sbAlle()',sc);
+lauf();
+ok(docs.length===1&&docs[0].briefe===1&&JSON.parse(pr.SB_LAUF).naechster===1&&JSON.parse(pr.SB_LAUF).gesamt===5&&/NOCH NICHT FERTIG: 1 von 5/.test(logs.join('|')),'Serienbrief alle: Lauf hoert an der Zeitgrenze auf und merkt sich den Stand');
+lauf();lauf();lauf();
+ok(docs.length===1&&docs[0].briefe===4&&offen===3&&pr.SB_LAUF,'Serienbrief alle: weitere Laeufe schreiben am selben Dokument weiter');
+lauf();
+ok(docs[0].briefe===5&&!pr.SB_LAUF&&/FERTIG: alle 5 Briefe/.test(logs.join('|')),'Serienbrief alle: letzter Lauf meldet fertig und raeumt den Stand auf');
+lauf(); pr.SB_LAUF=JSON.stringify({docId:'gibtsnicht',url:'x',naechster:2,gesamt:5}); lauf();
+ok(docs.length===3&&docs[2].briefe===1&&JSON.parse(pr.SB_LAUF).docId==='d3','Serienbrief alle: geloeschtes Dokument -> neuer Anfang');
+vm.runInContext('sbNeuBeginnen()',sc);
+ok(!pr.SB_LAUF,'Serienbrief alle: sbNeuBeginnen verwirft den Stand');
+}
 }
 
 // ---- 3 mit Kraut: Stand, Eintragen ohne Login, Punkte
