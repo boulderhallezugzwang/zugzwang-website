@@ -5115,6 +5115,7 @@ function sbBriefe() {
         { titel: du('Eure', 'Deine') + ' Daten bei uns', text: ['Diese Angaben haben wir zu ' + du('eurer Mitgliedschaft gespeichert. Bitte prüft', 'Deiner Mitgliedschaft gespeichert. Bitte prüfe') + ', ob alles stimmt. Auch die Art der Mitgliedschaft kann sich geändert haben – zum Beispiel, wenn jemand nicht mehr studiert oder Familienmitglieder nicht mehr ermäßigt sind:'], daten: daten },
         { titel: 'Daten selbst ändern', text: [
           'Stimmt etwas nicht mehr, ' + du('könnt ihr', 'kannst Du') + ' es selbst ändern: ' + SB_SEITE_DATEN + '. Zur Anmeldung ' + du('gebt ihr', 'gibst Du') + ' Name, Geburtsdatum, Mobilnummer und die letzten vier Stellen der IBAN so an, wie sie oben stehen. Wir schicken dann einen Link an die hinterlegte E-Mail-Adresse.',
+          '**Wichtig:** Bitte ' + du('hinterlegt eine E-Mail-Adresse, die ihr regelmäßig lest', 'hinterlege eine E-Mail-Adresse, die Du regelmäßig liest') + '. Wir informieren ' + du('euch', 'Dich') + ' über diese Adresse.',
           'Ist die E-Mail-Adresse oben falsch oder fehlt sie, ' + du('schreibt', 'schreibe') + ' uns bitte kurz: ' + VEREIN_EMAIL_FALLBACK] },
         { titel: 'Gäste in der Halle', text: [
           'Wer Gäste mit in die Halle bringt, ist für sie verantwortlich und sorgt dafür, dass der Eintritt bezahlt wird. In den letzten Wochen haben wir mehrere Gäste angetroffen, die nicht gezahlt hatten. Wir werden deshalb künftig häufiger kontrollieren.'] }
