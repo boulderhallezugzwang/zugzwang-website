@@ -733,8 +733,9 @@ const ss={Mitglieder:mkSheet([SH.slice(),
   Config:mkSheet([['Key','Value','B']]), Benutzer:mkSheet([['B','A','R','P','E']])};
 const sc=ctx(ss); load(sc,'apps-script/mitgliederliste/Mitgliederliste.gs');
 const sb=vm.runInContext('sbBriefe()',sc), B=n=>sb.briefe.find(b=>b.anschrift.join('|').includes(n)), txt=b=>JSON.stringify(b);
-ok(sb.briefe.length===4&&!/Fritz|Wanda|Otto|Kira/.test(JSON.stringify(sb.briefe)),'Serienbrief: ein Brief je Einheit, ohne Foerdermitglied, Gekuendigte, unter 16 und ohne Anschrift');
-ok(sb.briefe.map(b=>b.anschrift[0]).join(',')==='Karl Adler,Bodo Bef,Sina Stud,Familie Zeller'&&sb.ohneAnschrift.join()==='Otto Ohne'&&sb.unter16.join()==='Kira Klein','Serienbrief: nach Nachname sortiert, fehlende Anschrift gemeldet');
+ok(sb.briefe.length===5&&!/Fritz|Wanda|Otto/.test(JSON.stringify(sb.briefe)),'Serienbrief: ein Brief je Einheit, ohne Foerdermitglied, Gekuendigte und ohne Anschrift');
+ok(/\*\*Hallo Kira,\*\*/.test(JSON.stringify(B('Klein')))&&/Mitglieder unter 16 Jahren sind \*\*vom Arbeitsdienst befreit/.test(JSON.stringify(B('Klein')))&&!/selbst wählen|100 Euro|40 Euro|vom Vorstand/.test(JSON.stringify(B('Klein'))),'Serienbrief: unter 16 bekommt Brief als vom Dienst befreit, ohne Zusatzbeitrag');
+ok(sb.briefe.map(b=>b.anschrift[0]).join(',')==='Karl Adler,Bodo Bef,Kira Klein,Sina Stud,Familie Zeller'&&sb.ohneAnschrift.join()==='Otto Ohne'&&sb.unter16.join()==='Kira Klein','Serienbrief: nach Nachname sortiert, fehlende Anschrift gemeldet');
 const fz=B('Zeller');
 ok(fz.anschrift.join('|')==='Familie Zeller|z. Hd. Anna Zeller|Weg 1|91275 Auerbach'&&/Ben Zeller, geb\. 01\.01\.2015/.test(txt(fz))&&!/Cleo/.test(txt(fz)),'Serienbrief Familie: ein Brief, Angehoerige aufgefuehrt (ohne Gekuendigte)');
 ok(/endet auf 3000/.test(txt(fz))&&!txt(fz).includes('DE89370400440532013000')&&/keine Bankverbindung hinterlegt/.test(txt(B('Adler')))&&/bitte ergänzen/.test(txt(B('Adler'))),'Serienbrief: IBAN nur mit Endziffern, fehlende Angaben markiert');
@@ -748,7 +749,7 @@ ok(/zusätzlichen Beitrag von 100 Euro pro Jahr direkt selbst wählen/.test(txt(
 const ops=[]; const el=()=>new Proxy({},{get:(t,n)=>n==='getText'?()=>'':n==='getType'?()=>'P':n==='getNumRows'?()=>0:(...a)=>{ops.push(n);return el();}});
 sc.DocumentApp={HorizontalAlignment:{LEFT:1,RIGHT:2},ElementType:{PARAGRAPH:'P'},create(t){ops.push('create:'+t);return{getBody(){return new Proxy({},{get:(t2,n)=>n==='getNumChildren'?()=>2:n==='getChild'?()=>el():(...a)=>{ops.push(n+(n==='appendParagraph'?':'+a[0]:''));return el();}})},saveAndClose(){ops.push('save')},getUrl(){return 'https://docs.example/1'}};}};
 const url=vm.runInContext('sbDokument',sc)(sb.briefe,'Test');
-ok(url==='https://docs.example/1'&&ops.filter(o=>o==='appendPageBreak').length===7&&ops.filter(o=>o==='appendTable').length===4&&ops.includes('appendParagraph:Familie Zeller')&&ops.includes('save'),'Serienbrief: Dokument mit Seitenumbruch zwischen den Briefen');
+ok(url==='https://docs.example/1'&&ops.filter(o=>o==='appendPageBreak').length===9&&ops.filter(o=>o==='appendTable').length===5&&ops.includes('appendParagraph:Familie Zeller')&&ops.includes('save'),'Serienbrief: Dokument mit Seitenumbruch zwischen den Briefen');
 if(process.env.SB_VORSCHAU) fs.writeFileSync(process.env.SB_VORSCHAU,JSON.stringify(sb.briefe));
 }
 

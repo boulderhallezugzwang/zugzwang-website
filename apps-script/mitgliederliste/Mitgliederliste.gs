@@ -5011,7 +5011,9 @@ function sbBriefText(fall) {
   var euro = '**' + String(fall.betrag).replace('.', ',') + ' Euro';
   var punkte = ['Jedes Mitglied mit einer Jahreskarte ist verpflichtet, **innerhalb eines Kalenderjahres einen Arbeitsdienst** zu leisten.'];
   if (fall.typ === 'familie') punkte.push('Für euch als Familie gilt: **ein Arbeitsdienst pro Kalenderjahr für die ganze Familie** – egal, wer von euch ihn übernimmt.');
-  if (fall.stand === 'befreit') {
+  if (fall.unter16) {
+    punkte.push('Mitglieder unter 16 Jahren sind **vom Arbeitsdienst befreit** – für Dich fällt auch kein zusätzlicher Beitrag an. Ab 16 Jahren gilt die Regelung auch für Dich. Über freiwillige Hilfe freuen wir uns schon jetzt.');
+  } else if (fall.stand === 'befreit') {
     punkte.push(du('Ihr seid vom Vorstand **vom Arbeitsdienst befreit** – für euch', 'Du bist vom Vorstand **vom Arbeitsdienst befreit** – für Dich') + ' fällt auch kein zusätzlicher Beitrag an. Über freiwillige Hilfe freuen wir uns trotzdem.');
   } else if (fall.stand === 'gewaehlt') {
     punkte.push(du('Ihr habt', 'Du hast') + ' im Mitgliedsantrag angegeben, keinen Arbeitsdienst zu leisten. Dafür wird ein zusätzlicher Vereinsbeitrag in Höhe von ' + euro + ' pro Jahr** erhoben. ' + du('Möchtet ihr doch lieber einen Arbeitsdienst übernehmen, teilt', 'Möchtest Du doch lieber einen Arbeitsdienst übernehmen, teile') + ' uns das bitte mit.');
@@ -5064,9 +5066,9 @@ function sbBriefe() {
     var fam = mdFamilie(k, i).filter(function(j) { return !mdGekuendigt(k.liste[j].status); });
     var e = einheit[m.row] || {};
     var familie = fam.length > 0 || e.typ === 'familie';
-    if (!familie && e.stand === 'kind') { unter16.push(mdName(k, i)); continue; }   // Einzelmitglieder unter 16: vorerst kein Brief (Detlef, 27.11.2026)
+    var kind = !familie && e.stand === 'kind';                 // Einzelmitglieder unter 16: Brief mit „vom Dienst befreit“ (Detlef, 11.12.2026)
     var typ = familie ? 'familie' : (e.typ || 'erwachsen');
-    var fall = { typ: typ, stand: e.stand || 'offen', betrag: ersatzBetrag(typ === 'kind' ? 'jugend' : typ) };
+    var fall = { typ: typ, stand: kind ? 'befreit' : (e.stand || 'offen'), unter16: kind, betrag: ersatzBetrag(typ === 'kind' ? 'jugend' : typ) };
     fall.betragText = String(fall.betrag).replace('.', ',') + ' Euro';
     // Persoenliche Anrede: Familien mit Familiennamen, Einzelne mit Vornamen (ohne Geschlecht, das steht nicht in der Liste)
     fall.du = !familie;
@@ -5074,6 +5076,7 @@ function sbBriefe() {
     fall.anrede = familie ? 'Liebe Familie ' + m.nachname + ',' : (m.vorname ? 'Hallo ' + m.vorname + ',' : 'Liebe Mitglieder,');
     var strasse = mdWert(k, i, 'Adresse'), plz = mdWert(k, i, 'PLZ'), ort = mdWert(k, i, 'Ort');
     if (!strasse || !plz || !ort) { ohneAnschrift.push(mdName(k, i)); continue; }
+    if (kind) unter16.push(mdName(k, i));
 
     var daten = [
       ['Name', mdName(k, i)],
@@ -5196,7 +5199,7 @@ function sbErzeuge(nurProbe) {
   var url = sbDokument(briefe, 'Serienbrief Jahreskarte ' + Utilities.formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd HH:mm') + (nurProbe ? ' (Probe)' : ''));
   Logger.log(briefe.length + ' Brief(e) erzeugt' + (nurProbe ? ' (Probe – insgesamt wären es ' + d.briefe.length + ')' : '') + ': ' + url);
   if (d.ohneAnschrift.length) Logger.log('Ohne vollständige Anschrift – kein Brief: ' + d.ohneAnschrift.join(', '));
-  if (d.unter16.length) Logger.log('Unter 16 – vorerst kein Brief: ' + d.unter16.join(', '));
+  if (d.unter16.length) Logger.log('Unter 16 – Brief mit Hinweis „vom Arbeitsdienst befreit“: ' + d.unter16.join(', '));
   if (d.unklar.length) Logger.log('Familie nicht zuzuordnen – stehen in keinem Brief: ' + d.unklar.join(', '));
   Logger.log('Das Dokument enthält persönliche Daten – nach dem Versand löschen, nicht freigeben.');
   return url;
