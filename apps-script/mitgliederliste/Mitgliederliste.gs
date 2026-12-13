@@ -4996,7 +4996,8 @@ function mdEmailBestaetigen(t) {
 // sbBriefe() liefert nur Daten (testbar), sbDokument() setzt sie ins Dokument.
 
 // Ruecksendeadresse im Fenster: unzustellbare Briefe kommen hierhin zurueck (Detlef, 27.11.2026)
-var SB_ABSENDER = 'Boulderverein Zugzwang e.V. · Detlef Müller · Josefstr. 9 · 91275 Auerbach i.d.OPf.';
+// Zwei Zeilen: einzeilig war der Absender 91 mm breit und ragte ueber das Fenster (85 mm) hinaus (Detlef, 13.12.2026)
+var SB_ABSENDER = ['Boulderverein Zugzwang e.V. · Detlef Müller', 'Josefstr. 9 · 91275 Auerbach i.d.OPf.'];
 var SB_SEITE_DIENST = 'zugzwang-auerbach.de/verein.html';
 var SB_SEITE_DATEN = 'zugzwang-auerbach.de/meine-daten.html';
 
@@ -5162,8 +5163,8 @@ function sbDokument(briefe, titel, lauf) {
     if (n > 0) body.appendPageBreak();
     // Briefkopf; der Abstand danach schiebt die Anschrift ins Fenster (45 mm von oben)
     absatz('BOULDERVEREIN ZUGZWANG E.V.', 15, { fett: true, nach: 78 });   // nicht kuerzen: Absenderzeile beginnt so bei ca. 47 mm (Fenster 45–90 mm)
-    absatz(SB_ABSENDER, 7, { nach: 6 });                                  // im Adressfeld: nicht unterstrichen, schwarz (Vorgabe Versender)
-    b.anschrift.forEach(function(zeile, z) { absatz(zeile, 11, { nach: z === b.anschrift.length - 1 ? 16 + (4 - b.anschrift.length) * 14 : 0 }); });
+    SB_ABSENDER.forEach(function(zeile, z) { absatz(zeile, 7, { nach: z === SB_ABSENDER.length - 1 ? 6 : 0 }); });                                // im Adressfeld: nicht unterstrichen, schwarz (Vorgabe Versender)
+    b.anschrift.forEach(function(zeile, z) { absatz(zeile, 11, { nach: z === b.anschrift.length - 1 ? 7 + (4 - b.anschrift.length) * 14 : 0 }); });
     absatz('Auerbach, ' + datum, 10, { rechts: true, nach: 8 });
     b.abschnitte.forEach(function(a) {
       if (a.neueSeite) body.appendPageBreak();
@@ -5176,13 +5177,17 @@ function sbDokument(briefe, titel, lauf) {
       });
       if (a.daten) {
         var tab = body.appendTable(a.daten);
+        // Lange Tabellen (grosse Familien, umbrechende Zeilen) kleiner setzen, sonst laeuft Seite 2 ueber
+        // und der Versender trennt falsch (Familie mit 3 langen Zeilen ergab 13.12.2026 eine dritte Seite).
+        var zeilenGeschaetzt = a.daten.reduce(function(sum, z) { return sum + Math.max(1, Math.ceil(String(z[1]).length / 62)); }, 0);
+        var tabGroesse = zeilenGeschaetzt > 14 ? 9 : 10;
         tab.setBorderWidth(0);
         tab.setColumnWidth(0, 120);
         for (var r = 0; r < tab.getNumRows(); r++) {
           for (var c = 0; c < 2; c++) {
             var zelle = tab.getCell(r, c);
             zelle.setPaddingTop(1).setPaddingBottom(1).setPaddingLeft(0);
-            zelle.editAsText().setFontFamily('Arial').setFontSize(10).setBold(c === 0);
+            zelle.editAsText().setFontFamily('Arial').setFontSize(tabGroesse).setBold(c === 0);
           }
         }
       }
