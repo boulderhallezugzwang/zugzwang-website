@@ -371,6 +371,32 @@ ok(r.ok&&sh.Helferdienste.rows.length===1&&sh.Dienste.rows[1][8]==='gestrichen',
 r=post(c,{...A,action:'createEvent',kalender:'events',titel:'Normal',datum:isoIn(5),zeitVon:'18:00',zeitBis:'19:00',beschreibung:'',mailMode:'none',remindHours:'0'});
 ok(r.ok&&!/Helferdienst/.test(r.message),'normaler Termin unveraendert');
 
+// Erinnerung an einen Termin mit Helferdienst: Eingetragene bekommen nur die persoenliche Mail
+{
+HE=heCtx(); c=HE.c; sh=HE.sh; post(c,{...EV,kalender:'arbeitsdienst',mailMode:'all',datum:isoIn(2),remindHours:'72',helferAktiv:true,helferPlaetze:1});
+const hx=sh.Helferdienste.rows[1][0], ein=(v,n,e)=>post(c,{action:'helferEintragen',id:hx,vorname:v,nachname:n,email:e,mobilnr:'0160 1'});
+ok(ein('Eva','Müller','eva@example.org').status==='ok'&&ein('Tom','Maier','tom@example.org').status==='warteliste','Doppel-Erinnerung: Eva dabei, Tom auf der Warteliste');
+const m0=c.mails.length; vm.runInContext('sendEventReminders()',c); const e=c.mails.slice(m0).filter(m=>/^Erinnerung/.test(m.subject));
+const an=x=>e.filter(m=>m.to===x);
+ok(an('eva@example.org').length===1&&/Erinnerung Helferdienst/.test(an('eva@example.org')[0].subject),'Eingetragene: genau eine Erinnerung, die persoenliche');
+ok(an('tom@example.org').length===1&&/^Erinnerung: Umschrauben/.test(an('tom@example.org')[0].subject)&&an('ida@example.org').length===1,'Warteliste und alle anderen: die allgemeine');
+const m1=c.mails.length; vm.runInContext('sendEventReminders()',c); ok(c.mails.slice(m1).filter(m=>/^Erinnerung/.test(m.subject)).length===0,'zweiter Lauf: keine weitere Erinnerung');
+}
+
+// Doppelt angelegter Termin (Weihnachtsfeier 18.12.2026)
+{
+HE=heCtx(); c=HE.c; sh=HE.sh; const F={...EV,kalender:'events',titel:'Feier',datum:isoIn(2),remindHours:'72'};
+ok(post(c,F).ok&&c.mails.length>1,'Termin mit Mail an alle angelegt'); const m0=c.mails.length;
+r=post(c,F); ok(/gibt es zu dieser Zeit schon/.test(r.error||'')&&c.mails.length===m0&&post(c,{...A,action:'getEvents'}).events.length===1,'zweiter Klick: kein zweiter Termin, keine zweite Mail');
+ok(post(c,{...F,zeitVon:'12:00',mailMode:'none'}).ok,'gleicher Titel zu anderer Zeit bleibt moeglich');
+const kal=vm.runInContext('CalendarApp.getCalendarById(KALENDER.events)',c), e0=post(c,{...A,action:'getEvents'}).events.find(e=>e.zeitVon==='10:00'||/10:00/.test(JSON.stringify(e)));
+const alle=kal.getEvents(new Date(),new Date(Date.now()+7*864e5)), x0=alle.find(e=>e.getStartTime().getHours()===10);
+kal.createEvent('Feier',x0.getStartTime(),x0.getEndTime(),{description:x0.getDescription()});
+const m1=c.mails.length; vm.runInContext('sendEventReminders()',c); const an=c.mails.slice(m1).filter(m=>/^Erinnerung: Feier/.test(m.subject)).map(m=>m.to);
+ok(an.length>1&&new Set(an).size===an.length,'Termin steht doppelt im Kalender: trotzdem nur eine Erinnerung je Adresse');
+const m2=c.mails.length; vm.runInContext('sendEventReminders()',c); ok(c.mails.length===m2,'… auch am naechsten Tag keine zweite');
+}
+
 // ---- Ersatzbeitrag: Familien-Zuordnung, Uebersicht, Befreiung, Antrag
 {
 const Y=new Date().getFullYear();
@@ -548,6 +574,19 @@ const H0=qc.mails.length; let hn=vm.runInContext('hdErinnerungen()',qc); const h
 ok(hn===1&&qc.mails.length===H0+1&&hm.to==='karl@example.org'&&/^Erinnerung Hallendienst – /.test(hm.subject)&&/schön, dass Du am /.test(hm.body)&&/Dienst quittieren/.test(hm.body)&&!/dienst\.html|austragen/i.test(hm.body),'Hallendienst-Erinnerung 3 Tage vorher: nur Eingetragene (nicht der Dienst in 4 Tagen), mit Quittier-Hinweis, ohne Austragen-Link');
 ok(vm.runInContext('hdErinnerungen()',qc)===0&&qc.mails.length===H0+1,'Hallendienst-Erinnerung nicht doppelt');
 qs.Dienste.rows.splice(qs.Dienste.rows.length-3,3);
+// Hallendienst: Google Sheets macht aus dem Datum in Spalte C ein echtes Datum -> muss trotzdem am iPad stehen
+{
+const dl=drive.length, alt=vm.runInContext('JSON.stringify(QUITT_HD_START)',qc); vm.runInContext('QUITT_HD_START['+now.getDay()+']="00:00"',qc);
+qs.Dienste.rows.push([did(10),'hallendienst',new Date(T0),new Date(T0),K('Kern','Karl','04.06.1985'),'Kern','Karl','karl@example.org','eingetragen','','']);
+const z=qs.Dienste.rows.length-1; r=post(qc,{action:'quittListe'}); const hd=r.dienste.find(d=>d.art==='hallendienst');
+ok(hd&&hd.personen.length===1&&hd.personen[0].name==='Karl K.','Hallendienst mit Datum in Spalte C steht am iPad');
+r=post(qc,{...C,action:'quittieren',id:did(10)}); ok(r.ok&&st(z)==='geleistet','… und laesst sich quittieren');
+qs.Dienste.rows[z][8]='eingetragen';
+r=post(qc,{...C,action:'quittSpontan',art:'hallendienst',ref:hd.ref,vorname:'Karl',nachname:'Kern',geburtsdatum:'1985-06-04'}); ok(r.ok&&st(z)==='geleistet'&&qs.Dienste.rows.length===z+1,'… „nicht in der Liste“ hakt die vorhandene Zeile ab');
+qs.Dienste.rows[z][8]='eingetragen';
+const mk=vm.runInContext('dienstMarkiereDienst',qc); ok(mk('hallendienst',hd.ref,'gestrichen')===1&&st(z)==='gestrichen','… und wird beim Loeschen des Termins gestrichen');
+qs.Dienste.rows.splice(z,1); vm.runInContext('QUITT_HD_START='+alt,qc); drive.length=dl;
+}
 // Nachtragen durch Admin
 const AD2={username:'anna',password:'geheim12'};
 ok(!!post(qc,{action:'dienstQuittAdmin',dienstId:did(3),geleistet:true}).error,'Nachtragen: nur mit Anmeldung');

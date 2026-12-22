@@ -56,7 +56,13 @@ function dienstSheet() {
 function dienstRows(sheet) {
   var last = sheet.getLastRow();
   if (last < 2) return [];
-  return sheet.getRange(2, 1, last - 1, DIENSTE_HEADERS.length).getValues();
+  // Google Sheets macht aus dem Hallendienst-Datum in Spalte C ("16.12.2026") ein echtes
+  // Datum. Hier wieder TT.MM.JJJJ daraus machen, sonst passt der Dienst nirgends zum
+  // Termin (fehlte dadurch am iPad und beim Streichen, 22.12.2026).
+  return sheet.getRange(2, 1, last - 1, DIENSTE_HEADERS.length).getValues().map(function(r) {
+    if (r[2] && typeof r[2].getDate === 'function') r[2] = dienstDatumDE(r[2]);
+    return r;
+  });
 }
 
 // Namen/E-Mails vergleichbar machen: Gross-/Kleinschreibung, Umlaute,

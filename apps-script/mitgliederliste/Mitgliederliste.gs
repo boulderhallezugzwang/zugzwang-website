@@ -844,35 +844,50 @@ function createCalEvent(kalenderKey, titel, datumISO, zeitVon, zeitBis, beschrei
   if (!cal) return { error: 'Kalender nicht gefunden' };
 
   var mailResult = { sent: 0, queued: 0, failed: 0, total: 0 };
-  var actualRecipients = [];
-
-  // Der Link in der Mail braucht nur das Token; die Termin-ID gibt es erst
-  // nach dem Anlegen im Kalender.
   var rsvpAktiv = !!(rsvpOpts && rsvpOpts.aktiv);
   var rsvpToken = rsvpAktiv ? rsvpNewToken() : '';
   var helferAktiv = !!(helferOpts && helferOpts.aktiv);
+  var customRecipients = (mailMode === 'custom') ? parseCustomEmails(mailTo) : null;
+  var actualRecipients = (mailMode !== 'none') ? getEmailRecipients(customRecipients) : [];
 
+  // Erst den Termin speichern, dann mailen: Der Versand an alle dauert Minuten. Bricht der Browser
+  // vorher ab und wird noch einmal geklickt, entstanden sonst zwei Termine und alle Mails doppelt
+  // (Weihnachtsfeier 18.12.2026). Die Sperre faengt auch gleichzeitige Anfragen ab.
+  var descWithTag = (beschreibung || '') + buildMailTag(mailMode, actualRecipients.length, mailMode === 'custom' ? actualRecipients : null) + buildRemindTag(remindHours);
+  var neuerTermin;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var vorhanden = cal.getEvents(startDate, endDate);
+    for (var v = 0; v < vorhanden.length; v++) {
+      if (vorhanden[v].getTitle().trim() === titel && vorhanden[v].getStartTime().getTime() === startDate.getTime()) {
+        return { error: 'Den Termin „' + titel + '“ gibt es zu dieser Zeit schon – es wurde nichts doppelt angelegt und keine weitere Mail verschickt. ' +
+          'Falls Du gerade schon auf „Erstellen“ getippt hast: Der Versand läuft im Hintergrund weiter.' };
+      }
+    }
+    neuerTermin = cal.createEvent(titel, startDate, endDate, { description: descWithTag });
+  } finally {
+    lock.releaseLock();
+  }
+  if (rsvpAktiv) rsvpInsert(rsvpToken, neuerTermin.getId(), kalenderKey, titel, startDate, rsvpOpts.email);
+  if (helferAktiv) helferUpsert(neuerTermin.getId(), titel, startDate, endDate, beschreibung, helferOpts.plaetze, remindHours);
+
+  var mailFehler = '';
   if (mailMode !== 'none') {
     var icsContent = generateICS(titel, startDate, endDate, beschreibung, remindHours);
     var wochentag = WOCHENTAGE_LANG[startDate.getDay()];
     var datumFormatiert = ('0' + startDate.getDate()).slice(-2) + '.' +
       ('0' + (startDate.getMonth() + 1)).slice(-2) + '.' + startDate.getFullYear();
-
-    var customRecipients = (mailMode === 'custom') ? parseCustomEmails(mailTo) : null;
-    actualRecipients = customRecipients || getEmailRecipients(null);
-    mailResult = sendEventMail(titel, datumFormatiert, wochentag, zeitVon, zeitBis,
-      beschreibung, KALENDER_NAMEN[kalenderKey], icsContent, customRecipients, rsvpToken, helferAktiv ? helferOpts.plaetze : 0);
+    try {
+      mailResult = sendEventMail(titel, datumFormatiert, wochentag, zeitVon, zeitBis,
+        beschreibung, KALENDER_NAMEN[kalenderKey], icsContent, customRecipients, rsvpToken, helferAktiv ? helferOpts.plaetze : 0);
+    } catch (eMail) {
+      console.error('Termin-Mail fehlgeschlagen: ' + eMail);
+      mailFehler = ' Achtung: Beim Mailversand gab es einen Fehler, es haben womöglich nicht alle eine Mail bekommen.';
+    }
   }
 
-  // Mail-Status + Erinnerung in Beschreibung speichern (Total-Empfaengerzahl, nicht "sent")
-  var descWithTag = (beschreibung || '') + buildMailTag(mailMode, mailResult.total, mailMode === 'custom' ? actualRecipients : null) + buildRemindTag(remindHours);
-
-  var eventOptions = { description: descWithTag };
-  var neuerTermin = cal.createEvent(titel, startDate, endDate, eventOptions);
-  if (rsvpAktiv) rsvpInsert(rsvpToken, neuerTermin.getId(), kalenderKey, titel, startDate, rsvpOpts.email);
-  if (helferAktiv) helferUpsert(neuerTermin.getId(), titel, startDate, endDate, beschreibung, helferOpts.plaetze, remindHours);
-
-  var msg = 'Termin "' + titel + '" erstellt.';
+  var msg = 'Termin "' + titel + '" erstellt.' + mailFehler;
   if (mailResult.total > 0) msg += ' ' + formatChunkedSendMessage(mailResult, mailResult.total);
   if (remindHours && remindHours !== '0') msg += ' Erinnerung ' + remindHours + 'h vorher aktiv.';
   if (rsvpAktiv) msg += ' Rückmeldung aktiv' + (mailMode === 'none' ? ' (ohne Mail kennt aber niemand den Link).' : '.');
@@ -2858,6 +2873,24 @@ function helferErinnerungen() {
   }
 }
 
+// Wer zu diesem Termin schon persoenlich erinnert wurde: { E-Mail (klein): true }.
+// Warteliste und spaeter Eingetragene gehoeren nicht dazu – sie bekamen keine persoenliche Mail.
+function helferSchonErinnert(eventId) {
+  var out = {};
+  var rows = helferRows(helferSheet(true));
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i][1] !== eventId || !helferIstDatum(rows[i][8])) continue;
+    var dsheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(DIENSTE_TAB);
+    var liste = dsheet ? helferStand(dienstRows(dsheet), rows[i][0]).liste : [];
+    liste.forEach(function(e) {
+      if (e.status === 'warteliste') return;
+      if (helferIstDatum(e.seit) && e.seit.getTime() > rows[i][8].getTime()) return;
+      out[e.email.trim().toLowerCase()] = true;
+    });
+  }
+  return out;
+}
+
 // ═══════════════════════════════════════════════════
 // NEWSLETTER: Mail an Mitglieder senden
 // ═══════════════════════════════════════════════════
@@ -3010,6 +3043,7 @@ function sendEventReminders() {
 
   var keys = Object.keys(KALENDER);
   var totalSent = 0;
+  var erinnertAn = {};   // Titel+Beginn → { Adresse: true }: steht ein Termin doppelt im Kalender, nur eine Mail
 
   for (var k = 0; k < keys.length; k++) {
     var key = keys[k];
@@ -3045,7 +3079,26 @@ function sendEventReminders() {
         continue;
       }
 
-      if (recipients.length === 0) continue;
+      // Eingetragene Helfer haben schon ihre persoenliche Erinnerung (helferErinnerungen) –
+      // nicht noch die allgemeine hinterher (kam sonst doppelt, von zwei Absendern).
+      try {
+        var schonErinnert = helferSchonErinnert(ev.getId());
+        recipients = recipients.filter(function(m) { return !schonErinnert[String(m).trim().toLowerCase()]; });
+      } catch (eDoppelt) { console.error('Helfer-Abgleich fehlgeschlagen: ' + eDoppelt); }
+
+      var terminKey = ev.getTitle().trim().toLowerCase() + '|' + start.getTime();
+      var schonDran = erinnertAn[terminKey] || (erinnertAn[terminKey] = {});
+      recipients = recipients.filter(function(m) {
+        var adr = String(m).trim().toLowerCase();
+        if (schonDran[adr]) return false;
+        return (schonDran[adr] = true);
+      });
+
+      if (recipients.length === 0) {
+        // Alle schon erinnert: als erledigt markieren, sonst ginge die Mail am naechsten Tag doch noch raus
+        ev.setDescription(desc.replace(REMIND_TAG_RE, '') + '\n[ZZ-REMINDED]');
+        continue;
+      }
 
       // Erinnerungsmail senden
       var titel = ev.getTitle();
@@ -3914,7 +3967,13 @@ function dienstSheet() {
 function dienstRows(sheet) {
   var last = sheet.getLastRow();
   if (last < 2) return [];
-  return sheet.getRange(2, 1, last - 1, DIENSTE_HEADERS.length).getValues();
+  // Google Sheets macht aus dem Hallendienst-Datum in Spalte C ("16.12.2026") ein echtes
+  // Datum. Hier wieder TT.MM.JJJJ daraus machen, sonst passt der Dienst nirgends zum
+  // Termin (fehlte dadurch am iPad und beim Streichen, 22.12.2026).
+  return sheet.getRange(2, 1, last - 1, DIENSTE_HEADERS.length).getValues().map(function(r) {
+    if (r[2] && typeof r[2].getDate === 'function') r[2] = dienstDatumDE(r[2]);
+    return r;
+  });
 }
 
 // Namen/E-Mails vergleichbar machen: Gross-/Kleinschreibung, Umlaute,

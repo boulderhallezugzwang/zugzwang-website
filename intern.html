@@ -2239,7 +2239,9 @@ function evCreate() {
     evLoadEvents();
   }).catch(err => {
     hideProgress();
-    evShowResult('Verbindungsfehler: ' + err.message, true);
+    // Der Versand an alle dauert Minuten – der Browser gibt oft vorher auf, das Backend laeuft weiter
+    evLoadEvents();
+    evShowResult('Die Verbindung wurde unterbrochen. Der Termin ist wahrscheinlich trotzdem angelegt und die Mails gehen raus – bitte erst in der Terminliste nachsehen und nicht noch einmal erstellen.', true);
   });
 }
 
